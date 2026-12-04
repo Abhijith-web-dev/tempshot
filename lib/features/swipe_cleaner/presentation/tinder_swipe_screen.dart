@@ -1,0 +1,732 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_card_swiper/flutter_card_swiper.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../../core/constants/classification_rules.dart';
+import '../../../core/database/app_database.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion_kit.dart';
+import '../../../core/widgets/screenshot_thumbnail.dart';
+import '../../dashboard/providers/screenshot_list_provider.dart';
+import 'duplicate_cleaner_screen.dart';
+import 'trash_review_screen.dart';
+
+/// Dedicated Tinder-style swipe page styled after SwipeDigestScreen:
+/// - Swipe Left: Stage location reference in separate Delete Review Queue
+/// - Swipe Up: Snooze TTL (+7 days)
+/// - Swipe Right: Store location reference (`kept`, zero image copy)
+/// - Tap: Full-screen zoom + copyable OCR text
+class TinderSwipeScreen extends ConsumerStatefulWidget {
+  const TinderSwipeScreen({super.key});
+
+  @override
+  ConsumerState<TinderSwipeScreen> createState() => _TinderSwipeScreenState();
+}
+
+class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
+  final CardSwiperController _controller = CardSwiperController();
+  List<ScreenshotSummary> _deckItems = const [];
+  Set<String> _deckIds = const {};
+  final Set<String> _swipedIds = {};
+  bool _deckExpiredOnly = false;
+  int _deckEpoch = 0;
+
+  void _syncDeck(List<ScreenshotSummary> liveItems, bool expiredOnly) {
+    if (liveItems.isEmpty) {
+      _deckItems = const [];
+      _deckIds = const {};
+      _swipedIds.clear();
+      _deckExpiredOnly = expiredOnly;
+      return;
+    }
+
+    final liveIds = liveItems.map((e) => e.assetId).toSet();
+    final hasNewOrRestored = liveIds.any(
+      (id) => !_deckIds.contains(id) || _swipedIds.contains(id),
+    );
+    if (_deckItems.isEmpty ||
+        _deckExpiredOnly != expiredOnly ||
+        hasNewOrRestored) {
+      _deckItems = List<ScreenshotSummary>.of(liveItems);
+      _deckIds = _deckItems.map((e) => e.assetId).toSet();
+      _swipedIds.clear();
+      _deckExpiredOnly = expiredOnly;
+      _deckEpoch++;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final expiredOnly = ref.watch(tinderExpiredOnlyProvider);
+    final candidatesAsync = ref.watch(swipeCandidatesProvider);
+    final trashQueueAsync = ref.watch(trashQueueSummariesProvider);
+    final dupCount = ref.watch(duplicateCopyCountProvider);
+    final trashQueue =
+        trashQueueAsync.valueOrNull ?? const <ScreenshotSummary>[];
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Swipe',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineLarge,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SpringTap(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MotionPageRoute<void>(
+                              builder: (_) => const TrashReviewScreen(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: trashQueue.isEmpty
+                                ? theme.colorScheme.surface
+                                : theme.colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: trashQueue.isEmpty
+                                  ? theme.colorScheme.outlineVariant
+                                  : theme.colorScheme.error.withAlpha(80),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.trash2,
+                                size: 15,
+                                color: trashQueue.isEmpty
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.error,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Queue (${trashQueue.length})',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: trashQueue.isEmpty
+                                      ? theme.colorScheme.onSurface
+                                      : theme.colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterTogglePill(
+                          label: 'All Pending',
+                          selected: !expiredOnly,
+                          onTap: () => ref
+                              .read(tinderExpiredOnlyProvider.notifier)
+                              .state = false,
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterTogglePill(
+                          label: 'Expired',
+                          selected: expiredOnly,
+                          onTap: () => ref
+                              .read(tinderExpiredOnlyProvider.notifier)
+                              .state = true,
+                        ),
+                        const SizedBox(width: 8),
+                        SpringTap(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MotionPageRoute<void>(
+                                builder: (_) => const DuplicateCleanerScreen(),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: dupCount > 0
+                                  ? theme.colorScheme.secondaryContainer
+                                  : theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(LucideIcons.layers, size: 14),
+                                const SizedBox(width: 5),
+                                Text(
+                                  dupCount > 0 ? 'Dupes ($dupCount)' : 'Dupes',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: candidatesAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(child: Text('Error: $err')),
+                data: (items) {
+                  if (items.isEmpty) {
+                    _syncDeck(items, expiredOnly);
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 100),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.checkCircle2,
+                              size: 52,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Nothing left to swipe',
+                              style: theme.textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              trashQueue.isEmpty
+                                  ? 'All your screenshots are sorted.'
+                                  : '${trashQueue.length} items are staged in your Trash Queue.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            if (trashQueue.isNotEmpty) ...[
+                              const SizedBox(height: 18),
+                              FilledButton.icon(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MotionPageRoute<void>(
+                                      builder: (_) => const TrashReviewScreen(),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(LucideIcons.trash2, size: 18),
+                                label: Text(
+                                  'Review Trash (${trashQueue.length})',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${items.length} to review',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Left: Trash • Up: +7d • Right: Store',
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Builder(
+                          builder: (context) {
+                            _syncDeck(items, expiredOnly);
+                            final deck = _deckItems;
+                            return CardSwiper(
+                              key: ValueKey('deck_${expiredOnly}_$_deckEpoch'),
+                              controller: _controller,
+                              cardsCount: deck.length,
+                              numberOfCardsDisplayed:
+                                  deck.length >= 3 ? 3 : deck.length,
+                              isLoop: false,
+                              allowedSwipeDirection:
+                                  const AllowedSwipeDirection.only(
+                                left: true,
+                                right: true,
+                                up: true,
+                              ),
+                              onSwipe: (prevIndex, currentIndex, direction) {
+                                final item = deck[prevIndex];
+                                _swipedIds.add(item.assetId);
+                                final db = ref.read(appDatabaseProvider);
+                                if (direction == CardSwiperDirection.right) {
+                                  db.updateScreenshotStatus(
+                                    item.assetId,
+                                    ScreenshotStatus.kept,
+                                    clearExpiresAt: true,
+                                  );
+                                } else if (direction ==
+                                    CardSwiperDirection.left) {
+                                  db.updateScreenshotStatus(
+                                    item.assetId,
+                                    ScreenshotStatus.trashQueued,
+                                  );
+                                } else if (direction ==
+                                    CardSwiperDirection.top) {
+                                  db.updateScreenshotStatus(
+                                    item.assetId,
+                                    ScreenshotStatus.pending,
+                                    expiresAt: DateTime.now().add(
+                                      const Duration(days: 7),
+                                    ),
+                                  );
+                                }
+                                return true;
+                              },
+                              cardBuilder: (
+                                context,
+                                index,
+                                horizontalOffsetPct,
+                                verticalOffsetPct,
+                              ) {
+                                final item = deck[index];
+                                return _SwipeDigestStyleCard(
+                                  key: ValueKey(item.assetId),
+                                  item: item,
+                                  horizontalOffsetPct:
+                                      horizontalOffsetPct.toDouble(),
+                                  verticalOffsetPct:
+                                      verticalOffsetPct.toDouble(),
+                                  onTap: () =>
+                                      _openFullScreenDetail(context, item),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 6, 24, 108),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _DigestActionButton(
+                              icon: LucideIcons.trash2,
+                              label: 'Delete',
+                              color: theme.colorScheme.error,
+                              onPressed: () =>
+                                  _controller.swipe(CardSwiperDirection.left),
+                            ),
+                            _DigestActionButton(
+                              icon: LucideIcons.clock,
+                              label: '+7d',
+                              color: Colors.amber.shade700,
+                              onPressed: () =>
+                                  _controller.swipe(CardSwiperDirection.top),
+                            ),
+                            _DigestActionButton(
+                              icon: LucideIcons.shieldCheck,
+                              label: 'Store',
+                              color: Colors.green.shade600,
+                              onPressed: () =>
+                                  _controller.swipe(CardSwiperDirection.right),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFullScreenDetail(
+    BuildContext context,
+    ScreenshotSummary summary,
+  ) async {
+    final full =
+        await ref.read(appDatabaseProvider).getByAssetId(summary.assetId);
+    if (!context.mounted) return;
+    final fullOcr = full != null
+        ? AppDatabase.decompressOcrText(full)
+        : summary.ocrPreview;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.85,
+        builder: (_, scrollController) => ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(20),
+          children: [
+            InteractiveViewer(
+              child: ScreenshotThumbnail(
+                assetId: summary.assetId,
+                width: double.infinity,
+                height: 360,
+                thumbSize: 900,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text(
+                  'Extracted OCR Text',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+                const Spacer(),
+                if (fullOcr.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: fullOcr));
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(content: Text('Copied OCR text')),
+                      );
+                    },
+                    icon: const Icon(LucideIcons.copy, size: 16),
+                    label: const Text('Copy'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              fullOcr.isEmpty
+                  ? 'No text detected in this screenshot.'
+                  : fullOcr,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterTogglePill extends StatelessWidget {
+  const _FilterTogglePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SpringTap(
+      pressedScale: 0.94,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outlineVariant,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeDigestStyleCard extends StatelessWidget {
+  const _SwipeDigestStyleCard({
+    super.key,
+    required this.item,
+    required this.horizontalOffsetPct,
+    required this.verticalOffsetPct,
+    required this.onTap,
+  });
+
+  final ScreenshotSummary item;
+  final double horizontalOffsetPct;
+  final double verticalOffsetPct;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final catColor = AppTheme.categoryColor(item.category);
+    final catLabel = ScreenshotCategory.fromId(item.category).label;
+    final storeOpacity = (horizontalOffsetPct / 100).clamp(0.0, 1.0);
+    final deleteOpacity = (-horizontalOffsetPct / 100).clamp(0.0, 1.0);
+    final snoozeOpacity = (-verticalOffsetPct / 100).clamp(0.0, 1.0);
+
+    return RepaintBoundary(
+      child: SpringTap(
+        pressedScale: 0.985,
+        onTap: onTap,
+        child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ScreenshotThumbnail(
+                    assetId: item.assetId,
+                    width: double.infinity,
+                    height: double.infinity,
+                    borderRadius: 0,
+                    thumbSize: 720,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: catColor.withAlpha(26),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                catLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: catColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Tap to zoom',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      if (item.ocrPreview.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          item.ocrPreview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (storeOpacity > 0.05)
+              Positioned(
+                top: 24,
+                left: 20,
+                child: Transform.rotate(
+                  angle: -0.18,
+                  child: _SwipeStamp(
+                    label: 'STORE',
+                    color: const Color(0xFF059669),
+                    opacity: storeOpacity,
+                  ),
+                ),
+              ),
+            if (deleteOpacity > 0.05)
+              Positioned(
+                top: 24,
+                right: 20,
+                child: Transform.rotate(
+                  angle: 0.18,
+                  child: _SwipeStamp(
+                    label: 'TRASH',
+                    color: Theme.of(context).colorScheme.error,
+                    opacity: deleteOpacity,
+                  ),
+                ),
+              ),
+            if (snoozeOpacity > 0.1 &&
+                snoozeOpacity > storeOpacity &&
+                snoozeOpacity > deleteOpacity)
+              Positioned(
+                bottom: 92,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: _SwipeStamp(
+                    label: '+7 DAYS',
+                    color: Colors.amber.shade700,
+                    opacity: snoozeOpacity,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+class _SwipeStamp extends StatelessWidget {
+  const _SwipeStamp({
+    required this.label,
+    required this.color,
+    this.opacity = 1.0,
+  });
+
+  final String label;
+  final Color color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final alpha = opacity.clamp(0.0, 1.0);
+    final tintedColor = color.withValues(alpha: alpha);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45 * alpha),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tintedColor, width: 3),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: tintedColor,
+          fontSize: 20,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _DigestActionButton extends StatelessWidget {
+  const _DigestActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringTap(
+      pressedScale: 0.9,
+      onTap: onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: color.withAlpha(26),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 24, color: color),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

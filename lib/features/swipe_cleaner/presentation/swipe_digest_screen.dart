@@ -1,0 +1,392 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_card_swiper/flutter_card_swiper.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../../core/constants/classification_rules.dart';
+import '../../../core/database/app_database.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion_kit.dart';
+import '../../../core/widgets/screenshot_thumbnail.dart';
+import '../../dashboard/providers/screenshot_list_provider.dart';
+import '../providers/swipe_queue_provider.dart';
+
+class SwipeDigestScreen extends ConsumerStatefulWidget {
+  const SwipeDigestScreen({super.key, this.categoryFilter});
+
+  final String? categoryFilter;
+
+  @override
+  ConsumerState<SwipeDigestScreen> createState() => _SwipeDigestScreenState();
+}
+
+class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
+  final CardSwiperController _swiperController = CardSwiperController();
+  List<TrackedScreenshot>? _deckItems;
+  bool _deckCompleted = false;
+
+  @override
+  void dispose() {
+    _swiperController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final expiredAsync = ref.watch(expiredScreenshotsProvider);
+    final session = ref.watch(swipeSessionProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Swipe Digest')),
+      body: expiredAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Error: $err')),
+        data: (expired) {
+          final filtered = widget.categoryFilter == null
+              ? expired
+              : expired
+                  .where((e) => e.category == widget.categoryFilter)
+                  .toList();
+          // Snapshot the deck on first load so mid-session DB updates don't shift indices.
+          _deckItems ??= List<TrackedScreenshot>.from(filtered);
+          final items = _deckItems!;
+
+          if (items.isEmpty || _deckCompleted) {
+            return _CompletionView(
+              session: session,
+              onCommitTrash: () async {
+                final trashed =
+                    await ref.read(swipeSessionProvider.notifier).commitTrash();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Moved ${trashed.length} screenshots to OS Trash.',
+                    ),
+                  ),
+                );
+                Navigator.of(context).pop();
+              },
+              onDone: () => Navigator.of(context).pop(),
+            );
+          }
+
+          return Column(
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                child: Row(
+                  children: [
+                    Text(
+                      '${items.length} to review',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Left: Trash • Up: +7d • Right: Keep',
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: CardSwiper(
+                  controller: _swiperController,
+                  cardsCount: items.length,
+                  isLoop: false,
+                  allowedSwipeDirection: const AllowedSwipeDirection.only(
+                    left: true,
+                    right: true,
+                    up: true,
+                  ),
+                  onEnd: () => setState(() => _deckCompleted = true),
+                  onSwipe: (prevIndex, currentIndex, direction) {
+                    final item = items[prevIndex];
+                    final notifier = ref.read(swipeSessionProvider.notifier);
+                    if (direction == CardSwiperDirection.left) {
+                      notifier.queueTrash(item.assetId);
+                    } else if (direction == CardSwiperDirection.right) {
+                      notifier.keepForever(item.assetId);
+                    } else if (direction == CardSwiperDirection.top) {
+                      notifier.snoozeSevenDays(item.assetId);
+                    }
+                    return true;
+                  },
+                  cardBuilder: (context, index, _, _) {
+                    final item = items[index];
+                    return _SwipeCard(
+                      item: item,
+                      onTap: () => _openFullScreenDetail(context, item),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _ActionCircleButton(
+                      icon: LucideIcons.trash2,
+                      color: Theme.of(context).colorScheme.error,
+                      tooltip: 'Trash',
+                      onPressed: () =>
+                          _swiperController.swipe(CardSwiperDirection.left),
+                    ),
+                    _ActionCircleButton(
+                      icon: LucideIcons.clock,
+                      color: Colors.amber.shade700,
+                      tooltip: 'Snooze +7d',
+                      onPressed: () =>
+                          _swiperController.swipe(CardSwiperDirection.top),
+                    ),
+                    _ActionCircleButton(
+                      icon: LucideIcons.shieldCheck,
+                      color: Colors.green.shade600,
+                      tooltip: 'Keep Forever',
+                      onPressed: () =>
+                          _swiperController.swipe(CardSwiperDirection.right),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _openFullScreenDetail(BuildContext context, TrackedScreenshot item) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.85,
+        builder: (_, scrollController) => ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(20),
+          children: [
+            InteractiveViewer(
+              child: ScreenshotThumbnail(
+                assetId: item.assetId,
+                width: double.infinity,
+                height: 360,
+                thumbSize: 900,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text(
+                  'Extracted OCR Text',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+                const Spacer(),
+                if (item.ocrText.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: item.ocrText));
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(content: Text('Copied OCR text')),
+                      );
+                    },
+                    icon: const Icon(LucideIcons.copy, size: 16),
+                    label: const Text('Copy'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              item.ocrText.isEmpty
+                  ? 'No text detected in this screenshot.'
+                  : item.ocrText,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeCard extends StatelessWidget {
+  const _SwipeCard({required this.item, required this.onTap});
+
+  final TrackedScreenshot item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final catColor = AppTheme.categoryColor(item.category);
+    final catLabel = ScreenshotCategory.fromId(item.category).label;
+
+    return SpringTap(
+      pressedScale: 0.985,
+      onTap: onTap,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ScreenshotThumbnail(
+                assetId: item.assetId,
+                width: double.infinity,
+                height: double.infinity,
+                borderRadius: 0,
+                thumbSize: 800,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: catColor.withAlpha(26),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            catLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: catColor,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Tap to zoom',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  if (item.ocrText.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      item.ocrText.replaceAll('\n', ' '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionCircleButton extends StatelessWidget {
+  const _ActionCircleButton({
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringTap(
+      pressedScale: 0.9,
+      onTap: onPressed,
+      child: Container(
+        width: 62,
+        height: 62,
+        decoration: BoxDecoration(
+          color: color.withAlpha(26),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 26, color: color),
+      ),
+    );
+  }
+}
+
+class _CompletionView extends StatelessWidget {
+  const _CompletionView({
+    required this.session,
+    required this.onCommitTrash,
+    required this.onDone,
+  });
+
+  final SwipeSessionState session;
+  final VoidCallback onCommitTrash;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final trashCount = session.queuedForTrashIds.length;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              LucideIcons.checkCircle2,
+              size: 56,
+              color: AppTheme.obsidian,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Digest Complete',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '$trashCount queued for Trash • ${session.keptCount} kept • ${session.snoozedCount} snoozed',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            if (trashCount > 0)
+              FilledButton.icon(
+                onPressed: session.isCommitting ? null : onCommitTrash,
+                icon: const Icon(LucideIcons.trash2),
+                label: Text(
+                  session.isCommitting
+                      ? 'Moving to OS Trash...'
+                      : 'Move $trashCount to OS Trash',
+                ),
+              )
+            else
+              FilledButton(
+                onPressed: onDone,
+                child: const Text('Back to Home'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
