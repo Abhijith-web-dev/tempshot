@@ -13,6 +13,9 @@ class OnnxScreenPrediction {
     required this.safetyLabel,
     required this.safetyConfidence,
     this.dHash = '',
+    this.flatUiRatio = 0.0,
+    this.uiEdgeSharpness = 0.0,
+    this.paletteSparsity = 0.0,
   });
 
   final String screenLabel;
@@ -20,6 +23,9 @@ class OnnxScreenPrediction {
   final String safetyLabel;
   final double safetyConfidence;
   final String dHash;
+  final double flatUiRatio;
+  final double uiEdgeSharpness;
+  final double paletteSparsity;
 
   bool get isPhoneScreenshot => screenLabel != 'other';
 }
@@ -27,7 +33,7 @@ class OnnxScreenPrediction {
 /// On-device ONNX visual classifier backed by `yapwithai/phone-screen-classifier`
 /// (`model.fp16.onnx`, 16.62 MB, 24 mobile UI screen classes + safety).
 class OnnxScreenClassifier {
-  OnnxScreenClassifier({this.maxLongestSidePx = 384});
+  OnnxScreenClassifier({this.maxLongestSidePx = 256});
 
   static const modelAssetPath =
       'assets/models/phone_screen_classifier.fp16.onnx';
@@ -133,6 +139,9 @@ class OnnxScreenClassifier {
         safetyLabel: pred.safetyLabel,
         safetyConfidence: pred.safetyConfidence,
         dHash: preprocessed.dHash,
+        flatUiRatio: preprocessed.flatUiRatio,
+        uiEdgeSharpness: preprocessed.uiEdgeSharpness,
+        paletteSparsity: preprocessed.paletteSparsity,
       );
     } finally {
       await inputTensor.dispose();
@@ -145,9 +154,15 @@ class OnnxScreenClassifier {
   }
 
   /// Preprocesses image bytes into NCHW `[1, 3, H_pad32, W_pad32]` Float32List
-  /// and computes a 64-bit perceptual difference hash (`dHash`) in one pass.
-  static ({Float32List tensor, List<int> shape, String dHash})?
-      preprocessImageBytes(
+  /// and computes perceptual `dHash` plus pure-Dart UI structural visual signals.
+  static ({
+    Float32List tensor,
+    List<int> shape,
+    String dHash,
+    double flatUiRatio,
+    double uiEdgeSharpness,
+    double paletteSparsity,
+  })? preprocessImageBytes(
     Uint8List imageBytes, {
     int maxLongestSidePx = 768,
   }) {
@@ -177,19 +192,56 @@ class OnnxScreenClassifier {
     final planeSize = padH * padW;
     final tensor = Float32List(3 * planeSize);
 
+    var flatPairs = 0;
+    var sharpEdges = 0;
+    var totalPairs = 0;
+    final colorBuckets = <int>{};
+
     for (var y = 0; y < resized.height; y++) {
       final rowOffset = y * padW;
+      int? prevR;
+      int? prevG;
+      int? prevB;
+      int? prevLuma;
       for (var x = 0; x < resized.width; x++) {
         final pixel = resized.getPixel(x, y);
+        final r = pixel.r.toInt();
+        final g = pixel.g.toInt();
+        final b = pixel.b.toInt();
         final idx = rowOffset + x;
-        tensor[idx] = ((pixel.r / 255.0) - _mean[0]) / _std[0];
-        tensor[planeSize + idx] = ((pixel.g / 255.0) - _mean[1]) / _std[1];
-        tensor[(2 * planeSize) + idx] =
-            ((pixel.b / 255.0) - _mean[2]) / _std[2];
+        tensor[idx] = ((r / 255.0) - _mean[0]) / _std[0];
+        tensor[planeSize + idx] = ((g / 255.0) - _mean[1]) / _std[1];
+        tensor[(2 * planeSize) + idx] = ((b / 255.0) - _mean[2]) / _std[2];
+
+        final bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+        colorBuckets.add(bucket);
+        final luma = (r * 299 + g * 587 + b * 114) ~/ 1000;
+        if (prevR != null) {
+          totalPairs++;
+          final diffRgb = (r - prevR).abs() + (g - prevG!).abs() + (b - prevB!).abs();
+          if (diffRgb <= 8) flatPairs++;
+          if ((luma - prevLuma!).abs() >= 70) sharpEdges++;
+        }
+        prevR = r;
+        prevG = g;
+        prevB = b;
+        prevLuma = luma;
       }
     }
 
-    return (tensor: tensor, shape: [1, 3, padH, padW], dHash: dHash);
+    final flatUiRatio = totalPairs > 0 ? flatPairs / totalPairs : 0.0;
+    final uiEdgeSharpness = totalPairs > 0 ? sharpEdges / totalPairs : 0.0;
+    final paletteSparsity =
+        1.0 - (colorBuckets.length / 512.0).clamp(0.0, 1.0);
+
+    return (
+      tensor: tensor,
+      shape: [1, 3, padH, padW],
+      dHash: dHash,
+      flatUiRatio: flatUiRatio,
+      uiEdgeSharpness: uiEdgeSharpness,
+      paletteSparsity: paletteSparsity,
+    );
   }
 
   /// Fast 64-bit grayscale difference hash (`9x8` resize -> 16-char hex string).

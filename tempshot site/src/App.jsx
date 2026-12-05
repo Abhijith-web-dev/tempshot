@@ -1,638 +1,896 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import {
   Download,
   ArrowUpRight,
-  Cpu,
-  ShieldCheck,
-  Sparkles,
-  Layers,
-  ScanLine,
-  Github,
   Smartphone,
-  Zap,
+  Sun,
+  Moon,
+  ShieldCheck,
+  Check,
+  ChevronDown,
+  Globe,
+  Cpu,
+  Layers,
+  UserCheck,
+  RotateCcw,
 } from 'lucide-react';
 import InteractivePhoneDemo from './components/InteractivePhoneDemo';
+import GestureTrailCard from './components/GestureTrailCard';
+import { NotchedSeam, SegmentedBar } from './components/NotchedBento';
+import { CookieBanner, LegalModal } from './components/LegalModals';
 import {
+  AI_FILTRATION_STAGES,
   APK_RELEASES,
-  GITHUB_REPO_URL,
-  SMART_BUCKETS,
+  COMPARISON_ROWS,
+  DEVELOPER_INFO,
+  FAQ_ITEMS,
+  HOW_IT_WORKS,
+  PILLAR_GROUPS,
+  SITE_INFO,
+  SWIPE_CONTROLS,
+  detectDeviceApk,
 } from './data/tempshotData';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
+function setCookie(name, value, days = 180) {
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+
+function getCookie(name) {
+  const match = document.cookie.match(
+    new RegExp('(?:^|; )' + name + '=([^;]*)')
+  );
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export default function App() {
   const rootRef = useRef(null);
-  const heroRef = useRef(null);
-  const pipelinePinRef = useRef(null);
-  const bucketsWrapRef = useRef(null);
-  const bucketsTrackRef = useRef(null);
+  const pillarContentRef = useRef(null);
 
+  const [theme, setTheme] = useState(() => {
+    if (typeof window === 'undefined') return 'light';
+    return getCookie('tempshot_theme') || localStorage.getItem('tempshot-theme') || 'light';
+  });
+  const [activePillarId, setActivePillarId] = useState(PILLAR_GROUPS[0].id);
   const [selectedAbi, setSelectedAbi] = useState(APK_RELEASES[0]);
+  const [navbarApk, setNavbarApk] = useState(APK_RELEASES[0]);
+  const [openFaq, setOpenFaq] = useState(0);
+  const [heroPercent, setHeroPercent] = useState(0);
+  const [isHeroScanning, setIsHeroScanning] = useState(true);
+  const scanRafRef = useRef(null);
+  const [legalDoc, setLegalDoc] = useState(null);
+  const [showCookieBanner, setShowCookieBanner] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return !getCookie('tempshot_cookie_consent');
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('tempshot-theme', theme);
+    setCookie('tempshot_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    detectDeviceApk(APK_RELEASES).then((apk) => {
+      if (active && apk) setNavbarApk(apk);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runHeroScan = useCallback(() => {
+    if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setHeroPercent(79);
+      setIsHeroScanning(false);
+      return;
+    }
+
+    setIsHeroScanning(true);
+    setHeroPercent(0);
+    const target = 79;
+    const durationMs = 1550;
+    const start = performance.now();
+
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      // Cubic ease-out for natural scan-to-settle feel
+      const eased = 1 - Math.pow(1 - t, 3);
+      setHeroPercent(Math.round(eased * target));
+      if (t < 1) {
+        scanRafRef.current = requestAnimationFrame(step);
+      } else {
+        setHeroPercent(target);
+        setIsHeroScanning(false);
+      }
+    };
+    scanRafRef.current = requestAnimationFrame(step);
+  }, []);
+
+  useEffect(() => {
+    runHeroScan();
+    return () => {
+      if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
+    };
+  }, [runHeroScan]);
+
+  const heroScanStatus = !isHeroScanning
+    ? 'Gallery storage reclaimed'
+    : heroPercent < 30
+      ? 'Scanning delta watermark...'
+      : heroPercent < 60
+        ? 'Filtering 39 AI buckets...'
+        : 'Clustering dHash dupes...';
+
+  const handleCookieChoice = (choice) => {
+    setCookie('tempshot_cookie_consent', choice);
+    setShowCookieBanner(false);
+  };
+
+  const activePillar =
+    PILLAR_GROUPS.find((p) => p.id === activePillarId) || PILLAR_GROUPS[0];
 
   useGSAP(
     () => {
-      // 1. Hero opening entrance choreography (GPU transforms + opacity only)
-      const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } });
-      heroTl
-        .from('.hero-bracket', {
-          scale: 1.25,
-          opacity: 0,
-          duration: 0.7,
-          stagger: 0.08,
-        })
-        .from(
-          '.hero-stagger',
-          {
-            y: 34,
-            opacity: 0,
-            duration: 0.75,
-            stagger: 0.1,
-          },
-          '-=0.45'
-        )
-        .from(
-          '.hero-float-card',
-          {
-            y: 50,
-            scale: 0.92,
-            opacity: 0,
-            duration: 0.85,
-            stagger: 0.12,
-          },
-          '-=0.55'
-        );
-
-      // 2. Hero multi-depth scroll parallax (scrubbed GPU transforms with dramatic pixel depth)
-      gsap.to('.parallax-slow', {
-        y: -90,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: heroRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 0.6,
-        },
-      });
-
-      gsap.to('.parallax-left', {
-        y: -120,
-        x: -24,
-        rotation: -10,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: heroRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 0.7,
-        },
-      });
-
-      gsap.to('.parallax-right', {
-        y: 100,
-        x: 24,
-        rotation: 10,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: heroRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 0.7,
-        },
-      });
-
-      // 3. Pinned scroll-scrubbed Intelligence Pipeline stage
-      const pipeTl = gsap.timeline({
-        scrollTrigger: {
-          trigger: pipelinePinRef.current,
-          start: 'top top',
-          end: '+=130%',
-          pin: true,
-          scrub: 0.75,
-        },
-      });
-
-      pipeTl
-        .from('.pipe-node-1', { y: 36, opacity: 0, scale: 0.95, duration: 0.3 })
-        .from('.pipe-beam-1', {
-          scaleX: 0,
-          transformOrigin: 'left center',
-          duration: 0.25,
-        })
-        .from('.pipe-node-2', { y: 36, opacity: 0, scale: 0.95, duration: 0.3 })
-        .from('.pipe-beam-2', {
-          scaleX: 0,
-          transformOrigin: 'left center',
-          duration: 0.25,
-        })
-        .from('.pipe-node-3', { y: 36, opacity: 0, scale: 0.95, duration: 0.3 })
-        .to('.pipe-chip', {
-          y: -6,
-          borderColor: 'rgba(10, 214, 128, 0.5)',
-          stagger: 0.08,
-          duration: 0.25,
-        });
-
-      // 4. Pinned horizontal Smart Buckets showcase (ease: "none" for crisp 1:1 scroll)
-      const track = bucketsTrackRef.current;
-      if (track && bucketsWrapRef.current) {
-        gsap.to(track, {
-          x: () => Math.min(0, -(track.scrollWidth - window.innerWidth + 96)),
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.to('.scroll-progress', {
+          scaleX: 1,
           ease: 'none',
           scrollTrigger: {
-            trigger: bucketsWrapRef.current,
+            trigger: rootRef.current,
             start: 'top top',
-            end: () =>
-              `+=${Math.max(900, track.scrollWidth - window.innerWidth + 200)}`,
-            pin: true,
-            scrub: 0.85,
-            invalidateOnRefresh: true,
+            end: 'bottom bottom',
+            scrub: 0.2,
           },
         });
-      }
 
-      // 5. Staggered batch reveal for architecture cards (compositor-only)
-      gsap.set('.reveal-card', { opacity: 0, y: 24 });
-      ScrollTrigger.batch('.reveal-card', {
-        start: 'top 88%',
-        once: true,
-        onEnter: (batch) =>
-          gsap.to(batch, {
-            y: 0,
-            opacity: 1,
-            duration: 0.6,
-            stagger: 0.09,
-            ease: 'power2.out',
-            clearProps: 'transform,opacity',
-          }),
+        gsap.from('.hero-in', {
+          y: 24,
+          opacity: 0,
+          duration: 0.6,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        });
+
+        gsap.set('.bento-reveal', { y: 20, opacity: 0 });
+        ScrollTrigger.batch('.bento-reveal', {
+          start: 'top 88%',
+          once: true,
+          onEnter: (batch) =>
+            gsap.to(batch, {
+              y: 0,
+              opacity: 1,
+              duration: 0.5,
+              stagger: 0.08,
+              ease: 'power2.out',
+              clearProps: 'transform,opacity',
+            }),
+        });
       });
 
       document.fonts?.ready.then(() => ScrollTrigger.refresh());
+      return () => mm.revert();
     },
     { scope: rootRef }
   );
 
+  useGSAP(
+    () => {
+      if (!pillarContentRef.current) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      gsap.fromTo(
+        '.pillar-item',
+        { y: 10, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.32,
+          stagger: 0.045,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { dependencies: [activePillarId], scope: pillarContentRef }
+  );
+
   return (
-    <div ref={rootRef} className="min-h-screen bg-[#0B0D0F] text-[#F5F6F8]">
-      {/* Floating Tactical Glass Navbar */}
-      <header className="fixed top-4 left-0 right-0 z-50 mx-auto max-w-6xl px-4">
-        <nav className="flex items-center justify-between rounded-full border border-white/12 bg-[#13161A]/85 px-4 py-2.5 backdrop-blur-xl">
+    <div
+      ref={rootRef}
+      className="brik-grid min-h-screen bg-[var(--bg-page)] text-[var(--ink-on-page)] transition-colors duration-300"
+    >
+      <div className="scroll-progress fixed top-0 left-0 z-[60] h-[3px] w-full origin-left scale-x-0 bg-[#C7C3F4]" />
+
+      {/* Minimal Floating Pill Header */}
+      <header className="fixed top-4 left-0 right-0 z-50 mx-auto max-w-5xl px-4">
+        <nav className="flex items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[#062124]/95 px-4 py-2 text-[#F4F2EC] shadow-lg backdrop-blur-xl">
           <a href="#" className="flex items-center gap-2.5">
             <img
               src="/icon.png"
-              alt="tempshot icon"
-              className="h-8 w-8 rounded-xl border border-white/15 object-cover"
+              alt="tempshot Android screenshot organizer icon"
+              className="h-8 w-8 rounded-xl border border-[#173D42] object-cover"
             />
-            <span className="font-display text-lg font-bold tracking-tight">
-              tempshot
+            <span className="font-display text-base font-extrabold tracking-tight">
+              tempshot®
             </span>
           </a>
 
-          <div className="hidden items-center gap-7 text-sm font-medium text-[#939AA3] md:flex">
-            <a href="#pipeline" className="transition hover:text-white">
-              AI Pipeline
+          <div className="hidden items-center gap-6 text-xs font-semibold text-[#93AEB2] md:flex">
+            <a href="#ai-filter" className="transition hover:text-[#C7C3F4]">
+              Local AI Filter
             </a>
-            <a href="#buckets" className="transition hover:text-white">
-              17 Buckets
+            <a href="#lab" className="transition hover:text-[#C7C3F4]">
+              Swipe Cleaner
             </a>
-            <a href="#cleaner" className="transition hover:text-white">
-              Swipe & Dupes
+            <a href="#buckets" className="transition hover:text-[#C7C3F4]">
+              39 Buckets
             </a>
-            <a href="#download" className="transition hover:text-white">
-              Releases
+            <a href="#developer" className="transition hover:text-[#C7C3F4]">
+              Developer
             </a>
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub Repository"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/5 text-white/80 transition hover:bg-white/10 hover:text-white"
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#173D42] bg-[#0B2C30] text-[#C7C3F4] transition hover:border-[#C7C3F4]/50"
             >
-              <Github className="h-4 w-4" />
-            </a>
+              {theme === 'light' ? (
+                <Moon className="h-4 w-4" />
+              ) : (
+                <Sun className="h-4 w-4" />
+              )}
+            </button>
             <a
-              href="#download"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0AD680] px-4 py-2 text-xs font-bold text-[#0B0D0F] transition hover:brightness-110"
+              href={navbarApk.url}
+              download
+              title={`Detected build: ${navbarApk.arch} (${navbarApk.size})`}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#C7C3F4] px-4 text-xs font-bold text-[#062124] transition hover:brightness-105"
             >
               <Download className="h-3.5 w-3.5" />
-              Get APK
+              <span>APK</span>
+              <span className="font-mono-tech hidden rounded-full bg-[#062124]/15 px-2 py-0.5 text-[10px] sm:inline">
+                {navbarApk.arch}
+              </span>
             </a>
           </div>
         </nav>
       </header>
 
-      {/* HERO SECTION WITH 3-LAYER SCROLL PARALLAX */}
-      <section
-        ref={heroRef}
-        className="aperture-grid relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 pt-28 pb-20"
-      >
-        {/* Radial Emerald Glow Backdrop (slow parallax layer) */}
-        <div
-          aria-hidden="true"
-          className="parallax-slow pointer-events-none absolute top-24 h-[520px] w-[520px] rounded-full bg-[#0AD680]/12 blur-[140px]"
-        />
-
-        {/* Viewfinder Corner Frame */}
-        <div className="relative mx-auto max-w-6xl px-6 py-12 md:px-14">
-          <span className="hero-bracket pointer-events-none absolute top-0 left-0 h-10 w-10 rounded-tl-2xl border-t-2 border-l-2 border-white/35" />
-          <span className="hero-bracket pointer-events-none absolute top-0 right-0 h-10 w-10 rounded-tr-2xl border-t-2 border-r-2 border-white/35" />
-          <span className="hero-bracket pointer-events-none absolute bottom-0 left-0 h-10 w-10 rounded-bl-2xl border-b-2 border-l-2 border-white/35" />
-          <span className="hero-bracket pointer-events-none absolute right-0 bottom-0 h-10 w-10 rounded-br-2xl border-r-2 border-b-2 border-white/35" />
-
-          <div className="relative z-10 flex flex-col items-center text-center">
-            <div className="hero-stagger mb-6 inline-flex items-center gap-2 rounded-full border border-[#0AD680]/30 bg-[#0AD680]/10 px-4 py-1.5 text-xs font-semibold text-[#0AD680]">
-              <Sparkles className="h-3.5 w-3.5" />
-              100% Offline ONNX + OCR • Zero Cloud Uploads
-            </div>
-
-            <h1 className="hero-stagger font-display max-w-4xl text-4xl leading-[1.03] font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
-              Your screenshots shouldn&apos;t outlive their{' '}
-              <span className="text-[#0AD680]">purpose.</span>
+      <main>
+        {/* 1. HERO SECTION */}
+        <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-28 pb-16 lg:grid-cols-[1.12fr_0.88fr] lg:pt-36 lg:pb-20">
+          <div>
+            <h1 className="hero-in font-display text-4xl leading-[1.04] font-extrabold sm:text-6xl">
+              Stop drowning in screenshots.{' '}
+              <span className="opacity-70">Reclaim your gallery.</span>
             </h1>
 
-            <p className="hero-stagger mt-6 max-w-2xl text-base leading-relaxed text-[#939AA3] sm:text-lg">
-              <strong className="text-white">tempshot</strong> scans once on first
-              launch, sorts captures into 17 offline AI buckets, deduplicates with
-              64-bit <span className="font-mono-tech text-white">dHash</span>, and
-              turns clutter cleanup into an instant swipe flow.
+            <p className="hero-in mt-5 max-w-xl text-base leading-relaxed text-[var(--ink-muted-on-page)] sm:text-lg">
+              <strong>tempshot</strong> combines offline AI image filtration with a
+              Tinder-style swipe deck. It sorts OTPs, UPI receipts, tickets, and
+              accidental blank captures automatically, removes duplicates, and
+              frees gigabytes without touching your camera roll.
             </p>
 
-            {/* Primary Download + GitHub CTAs */}
-            <div className="hero-stagger mt-9 flex flex-wrap items-center justify-center gap-3.5">
+            <div className="hero-in mt-8 flex flex-wrap items-center gap-3">
               <a
-                href={APK_RELEASES[0].url}
-                className="inline-flex items-center gap-2.5 rounded-full bg-[#F5F6F8] px-7 py-3.5 text-sm font-bold text-[#0B0D0F] shadow-[0_0_40px_rgba(10,214,128,0.22)] transition hover:scale-[1.02] hover:bg-[#0AD680]"
+                href="#download"
+                className="inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-[#062124] px-6 text-sm font-bold text-[#F4F2EC] shadow-md transition hover:scale-[1.02]"
               >
-                <Download className="h-4 w-4" />
+                <Download className="h-4 w-4 text-[#C7C3F4]" />
                 Download Android APK
-                <span className="font-mono-tech rounded-full bg-[#0B0D0F]/10 px-2 py-0.5 text-[11px]">
+                <span className="font-mono-tech rounded-full bg-[#C7C3F4] px-2 py-0.5 text-[11px] font-bold text-[#062124]">
                   {APK_RELEASES[0].size}
                 </span>
               </a>
               <a
-                href="#download"
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#15191E] px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/30"
+                href="#lab"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-contrast)] px-6 text-sm font-semibold text-[#062124] transition hover:opacity-90"
               >
-                All Architectures
+                Try Swipe Demo
                 <ArrowUpRight className="h-4 w-4" />
               </a>
             </div>
-
-            {/* Key Verified Specs Row */}
-            <div className="hero-stagger mt-10 grid w-full max-w-2xl grid-cols-3 gap-3 rounded-2xl border border-white/10 bg-[#13161A]/90 p-4 text-left">
-              <div>
-                <p className="font-mono-tech text-xs text-[#0AD680]">&lt; 25 MB</p>
-                <p className="mt-0.5 text-xs text-[#939AA3]">
-                  ONNX FP16 + ML Kit OCR models
-                </p>
-              </div>
-              <div className="border-x border-white/10 px-3">
-                <p className="font-mono-tech text-xs text-white">62.9–84.5 MB</p>
-                <p className="mt-0.5 text-xs text-[#939AA3]">
-                  Split-per-ABI release APKs
-                </p>
-              </div>
-              <div className="pl-2">
-                <p className="font-mono-tech text-xs text-white">0 KB Copy</p>
-                <p className="mt-0.5 text-xs text-[#939AA3]">
-                  Path references & zlib OCR only
-                </p>
-              </div>
-            </div>
           </div>
 
-          {/* Flanking Parallax Floating Cards (Desktop Depth Layer) */}
-          <div className="parallax-left hero-float-card pointer-events-none absolute -top-4 -left-10 hidden w-56 -rotate-6 rounded-2xl border border-white/12 bg-[#161A20]/95 p-3.5 shadow-2xl xl:block">
-            <span className="rounded-full bg-[#059669]/20 px-2 py-0.5 text-[10px] font-bold text-[#0AD680]">
-              Payments • 7d TTL
-            </span>
-            <p className="mt-2 text-xs font-semibold text-white">
-              Paid ₹450 • Zomato UPI
-            </p>
-            <p className="font-mono-tech mt-1 text-[10px] text-[#939AA3]">
-              Marksheets disambiguated -&gt; Reports
-            </p>
-          </div>
-
-          <div className="parallax-right hero-float-card pointer-events-none absolute -right-10 -bottom-2 hidden w-56 rotate-6 rounded-2xl border border-white/12 bg-[#161A20]/95 p-3.5 shadow-2xl xl:block">
-            <span className="rounded-full bg-[#EC4899]/20 px-2 py-0.5 text-[10px] font-bold text-pink-300">
-              WhatsApp Wishes • 24h
-            </span>
-            <p className="mt-2 text-xs font-semibold text-white">
-              IMG-20261204-WA0012.jpg
-            </p>
-            <p className="font-mono-tech mt-1 text-[10px] text-[#939AA3]">
-              Non-EXIF greeting auto-expired
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* PINNED INTELLIGENCE PIPELINE (GSAP SCRUB + PIN) */}
-      <section
-        id="pipeline"
-        ref={pipelinePinRef}
-        className="relative flex min-h-screen flex-col justify-center border-y border-white/10 bg-[#0F1215] px-4 py-16"
-      >
-        <div className="mx-auto w-full max-w-6xl">
-          <div className="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div>
-              <p className="font-mono-tech text-xs uppercase tracking-widest text-[#0AD680]">
-                Dual-Engine Recognition
-              </p>
-              <h2 className="font-display mt-2 text-3xl font-bold sm:text-5xl">
-                Scan once on install. Zero startup lag after.
-              </h2>
-            </div>
-            <p className="max-w-md text-sm text-[#939AA3]">
-              Scroll through how every screenshot passes EXIF screening, 384px
-              ONNX isolate classification, ML Kit OCR, and 64-bit dHash
-              deduplication cleanly on your device.
-            </p>
-          </div>
-
-          <div className="grid items-center gap-4 lg:grid-cols-[1fr_auto_1fr_auto_1fr]">
-            {/* Node 1 */}
-            <div className="pipe-node-1 rounded-3xl border border-white/12 bg-[#161A20] p-6">
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/8 text-[#0AD680]">
-                <ScanLine className="h-5 w-5" />
-              </div>
-              <p className="font-mono-tech text-xs text-[#939AA3]">01 / GATE</p>
-              <h3 className="font-display mt-1 text-xl font-bold">
-                EXIF &amp; 384px Screen Gate
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#939AA3]">
-                Filters out real DCIM camera photos in &lt;1 ms via header EXIF
-                while keeping WhatsApp forwarded greeting graphics and posters.
-              </p>
-            </div>
-
-            <div className="pipe-beam-1 hidden h-0.5 w-10 bg-gradient-to-r from-[#0AD680] to-white/30 lg:block" />
-
-            {/* Node 2 */}
-            <div className="pipe-node-2 rounded-3xl border border-white/12 bg-[#161A20] p-6">
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0AD680]/15 text-[#0AD680]">
-                <Cpu className="h-5 w-5" />
-              </div>
-              <p className="font-mono-tech text-xs text-[#939AA3]">02 / FUSION</p>
-              <h3 className="font-display mt-1 text-xl font-bold">
-                ONNX FP16 + ML Kit OCR
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#939AA3]">
-                24-class MobileNetV4 vision (<span className="font-mono-tech text-white">16.62 MB</span>) + Latin OCR (<span className="font-mono-tech text-white">~4 MB</span>)
-                disambiguates UPI receipts from academic marksheets and event
-                posters.
-              </p>
-            </div>
-
-            <div className="pipe-beam-2 hidden h-0.5 w-10 bg-gradient-to-r from-[#0AD680] to-white/30 lg:block" />
-
-            {/* Node 3 */}
-            <div className="pipe-node-3 rounded-3xl border border-white/12 bg-[#161A20] p-6">
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/8 text-[#0AD680]">
-                <Layers className="h-5 w-5" />
-              </div>
-              <p className="font-mono-tech text-xs text-[#939AA3]">03 / INDEX</p>
-              <h3 className="font-display mt-1 text-xl font-bold">
-                64-bit dHash &amp; Zlib SQLite
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#939AA3]">
-                Stores only the media path, compressed OCR blob, and 16-hex dHash
-                signature for instant O(N) duplicate clustering.
-              </p>
-            </div>
-          </div>
-
-          {/* Pipeline Output Chips */}
-          <div className="mt-8 flex flex-wrap gap-2.5">
-            {[
-              'Marksheets -> Reports (not Payments)',
-              'Flyers -> Posters (7d TTL)',
-              'WhatsApp Wishes -> Greetings (24h)',
-              'IDs & Medical -> Protected Vault',
-            ].map((chip) => (
-              <span
-                key={chip}
-                className="pipe-chip font-mono-tech rounded-full border border-white/12 bg-[#15191E] px-4 py-2 text-xs text-[#E4E7EB]"
-              >
-                {chip}
+          {/* Signature BRIK® Notched Bento Overview Card */}
+          <div className="hero-in rounded-[36px] border border-[var(--border-subtle)] bg-[var(--bg-frame)] p-3 shadow-2xl">
+            <div className="flex items-center justify-between rounded-[22px] bg-[#062124] px-5 py-3.5 text-[#F4F2EC]">
+              <span className="font-display text-base font-bold">tempshot®</span>
+              <span className="font-mono-tech rounded-full bg-[#C7C3F4] px-3 py-1 text-[11px] font-bold text-[#062124]">
+                OFFLINE VAULT
               </span>
+            </div>
+
+            <NotchedSeam />
+
+            <div className="rounded-[24px] bg-[#062124] px-5 py-5 text-[#F4F2EC]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-[#93AEB2]">{heroScanStatus}</p>
+                <button
+                  type="button"
+                  onClick={runHeroScan}
+                  aria-label="Replay scan progress animation"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#0B2C30] px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[#C7C3F4] transition hover:bg-[#173D42]"
+                >
+                  <RotateCcw
+                    className={`h-2.5 w-2.5 ${isHeroScanning ? 'animate-spin' : ''}`}
+                  />
+                  {isHeroScanning ? 'Scanning' : 'Re-scan'}
+                </button>
+              </div>
+              <p className="font-display mt-1 text-xl font-bold">
+                Local AI + Swipe Digest
+              </p>
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <span className="font-display font-mono-tech w-20 text-4xl font-extrabold">
+                  {heroPercent}%
+                </span>
+                <SegmentedBar
+                  percent={heroPercent}
+                  segments={16}
+                  isScanning={isHeroScanning}
+                />
+              </div>
+            </div>
+
+            <NotchedSeam />
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="rounded-[22px] bg-[#062124] p-4 text-[#F4F2EC]">
+                <p className="text-[11px] text-[#93AEB2]">Scan speed</p>
+                <p className="font-display mt-2 text-2xl font-extrabold">
+                  25+ img/s
+                </p>
+              </div>
+              <div className="rounded-[22px] bg-[#062124] p-4 text-[#F4F2EC]">
+                <p className="text-[11px] text-[#93AEB2]">Smart buckets</p>
+                <p className="font-display mt-2 text-2xl font-extrabold text-[#C7C3F4]">
+                  39
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. HOW IT WORKS */}
+        <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-12">
+          <div className="bento-reveal mb-6">
+            <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
+              How tempshot cleans your screenshot backlog
+            </h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {HOW_IT_WORKS.map((item) => (
+              <div
+                key={item.step}
+                className="bento-reveal rounded-[26px] border border-[var(--border-subtle)] bg-[#062124] p-6 text-[#F4F2EC]"
+              >
+                <span className="font-mono-tech inline-block rounded-full bg-[#C7C3F4] px-2.5 py-0.5 text-[11px] font-bold text-[#062124]">
+                  STEP {item.step}
+                </span>
+                <h3 className="font-display mt-4 text-lg font-bold">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#93AEB2]">
+                  {item.detail}
+                </p>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* HORIZONTAL SCROLLING 17 SMART BUCKETS (GSAP containerAnimation pattern) */}
-      <section
-        id="buckets"
-        ref={bucketsWrapRef}
-        className="relative flex min-h-screen flex-col justify-center overflow-hidden bg-[#0B0D0F] py-16"
-      >
-        <div className="mx-auto mb-10 w-full max-w-6xl px-6">
-          <p className="font-mono-tech text-xs uppercase tracking-widest text-[#0AD680]">
-            Split Hub • 17 Smart Buckets
-          </p>
-          <h2 className="font-display mt-2 text-3xl font-bold sm:text-5xl">
-            Sorted by intent, expired by lifecycle.
-          </h2>
-        </div>
-
-        <div
-          ref={bucketsTrackRef}
-          className="flex w-max items-stretch gap-5 pl-6 pr-20 md:pl-20"
-        >
-          {SMART_BUCKETS.map((bucket) => (
-            <article
-              key={bucket.id}
-              className="flex w-[320px] shrink-0 flex-col justify-between rounded-3xl border border-white/12 bg-[#15181D] p-6 sm:w-[360px]"
-            >
+        {/* 3. LOCAL AI IMAGE FILTRATION ARCHITECTURE */}
+        <section id="ai-filter" className="mx-auto max-w-6xl px-4 py-12">
+          <div className="bento-reveal rounded-[34px] border border-[var(--border-subtle)] bg-[#062124] p-6 text-[#F4F2EC] sm:p-10">
+            <div className="flex flex-col justify-between gap-4 border-b border-[#173D42] pb-6 md:flex-row md:items-end">
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{ backgroundColor: bucket.accent }}
-                  />
-                  <span className="font-mono-tech rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] text-[#E4E7EB]">
-                    {bucket.ttl}
-                  </span>
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#C7C3F4]">
+                  <Cpu className="h-4 w-4" />
+                  <span>LOCAL AI IMAGE FILTRATION</span>
                 </div>
-                <h3 className="font-display mt-5 text-2xl font-bold text-white">
-                  {bucket.title}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-[#939AA3]">
-                  {bucket.detail}
-                </p>
-              </div>
-
-              <div className="mt-6 rounded-2xl border border-white/8 bg-[#0E1115] p-3.5">
-                <p className="font-mono-tech text-[10px] uppercase tracking-wider text-[#939AA3]">
-                  Extracted Highlight
-                </p>
-                <p className="mt-1 truncate text-xs font-semibold text-[#0AD680]">
-                  {bucket.highlight}
-                </p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* INTERACTIVE SWIPE CLEANER & DUPLICATE LAB */}
-      <section
-        id="cleaner"
-        className="film-grain border-y border-white/10 bg-[#101317] px-4 py-24"
-      >
-        <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
-          <div>
-            <p className="font-mono-tech text-xs uppercase tracking-widest text-[#0AD680]">
-              Interactive Cleaner Lab
-            </p>
-            <h2 className="font-display mt-2 text-3xl font-bold sm:text-5xl">
-              Try the swipe deck &amp; dHash cleaner live.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-[#939AA3]">
-              Swipe left to stage screenshots in the dedicated{' '}
-              <strong className="text-white">Delete Queue</strong> without touching
-              originals prematurely, snooze +7 days, or switch tabs inside the phone
-              preview to merge 64-bit <span className="font-mono-tech text-white">dHash</span>{' '}
-              duplicates in one tap.
-            </p>
-
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
-              <div className="reveal-card rounded-2xl border border-white/10 bg-[#161A20] p-5">
-                <Zap className="h-5 w-5 text-[#0AD680]" />
-                <h3 className="mt-3 font-semibold text-white">
-                  Dedicated Delete Queue
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#939AA3]">
-                  Visual 2-column grid to Restore false hits, send to Android OS
-                  Trash, or permanently delete from device storage.
-                </p>
-              </div>
-              <div className="reveal-card rounded-2xl border border-white/10 bg-[#161A20] p-5">
-                <ShieldCheck className="h-5 w-5 text-[#0AD680]" />
-                <h3 className="mt-3 font-semibold text-white">
-                  120fps Compositor UI
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#939AA3]">
-                  GPU-isolated transitions, bounded thumbnail decoding, and zero
-                  overflow down to compact 320px viewports.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <InteractivePhoneDemo />
-        </div>
-      </section>
-
-      {/* GITHUB DIRECT APK LAUNCHER DOWNLOAD HUB */}
-      <section id="download" className="px-4 py-24">
-        <div className="mx-auto max-w-5xl rounded-[36px] border border-white/12 bg-gradient-to-b from-[#171B21] to-[#111418] p-7 sm:p-12">
-          <div className="flex flex-col items-start justify-between gap-6 border-b border-white/10 pb-8 md:flex-row md:items-center">
-            <div className="flex items-center gap-4">
-              <img
-                src="/icon.png"
-                alt="tempshot launcher icon"
-                className="h-16 w-16 rounded-2xl border border-white/15 shadow-lg"
-              />
-              <div>
-                <span className="font-mono-tech text-xs text-[#0AD680]">
-                  v1.0.0+1 • Open Source Flutter Release
-                </span>
-                <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">
-                  Download tempshot APK
+                <h2 className="font-display mt-2 text-3xl font-extrabold">
+                  4-stage offline filtration—zero cloud uploads
                 </h2>
               </div>
+              <p className="max-w-md text-sm text-[#93AEB2]">
+                Every screenshot is screened locally on your phone so camera
+                photos stay untouched and blank pocket captures are caught
+                immediately.
+              </p>
             </div>
 
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
-            >
-              <Github className="h-4 w-4" />
-              Abhijith-web-dev/tempshot
-            </a>
-          </div>
-
-          {/* Selectable ABI Builds */}
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {APK_RELEASES.map((rel) => {
-              const active = rel.id === selectedAbi.id;
-              return (
-                <button
-                  key={rel.id}
-                  type="button"
-                  onClick={() => setSelectedAbi(rel)}
-                  className={`reveal-card flex flex-col justify-between rounded-2xl border p-5 text-left transition ${
-                    active
-                      ? 'border-[#0AD680] bg-[#0AD680]/10 shadow-[0_0_30px_rgba(10,214,128,0.14)]'
-                      : 'border-white/10 bg-[#13161B] hover:border-white/25'
-                  }`}
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {AI_FILTRATION_STAGES.map((stage) => (
+                <div
+                  key={stage.code}
+                  className="rounded-[22px] border border-[#173D42] bg-[#0B2C30] p-5"
                 >
-                  <div>
+                  <span className="font-mono-tech text-xs font-bold text-[#C7C3F4]">
+                    STAGE {stage.code}
+                  </span>
+                  <h3 className="font-display mt-2 text-base font-bold">
+                    {stage.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#93AEB2]">
+                    {stage.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. INTERACTIVE BRIK® SWIPE LAB (TINDER-STYLE DELETE + UNDO) */}
+        <section id="lab" className="mx-auto max-w-6xl px-4 py-14">
+          <div className="grid items-center gap-10 lg:grid-cols-2">
+            <div className="space-y-6">
+              <div className="bento-reveal">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted-on-page)]">
+                  <Layers className="h-4 w-4" />
+                  <span>TINDER-STYLE SWIPE CLEANER</span>
+                </div>
+                <h2 className="font-display mt-2 text-3xl font-extrabold sm:text-4xl">
+                  Swipe left to trash. Swipe right to store.
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--ink-muted-on-page)] sm:text-base">
+                  Review expired screenshots like a Tinder card stack—complete
+                  with instant TRASH and STORE stamps, 7-day snoozing, and 1-tap
+                  Undo before anything hits Android OS Trash.
+                </p>
+              </div>
+
+              <div className="bento-reveal grid grid-cols-2 gap-2.5">
+                {SWIPE_CONTROLS.map((ctrl) => (
+                  <div
+                    key={ctrl.gesture}
+                    className="rounded-[22px] border border-[var(--border-subtle)] bg-[#062124] p-4 text-[#F4F2EC]"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono-tech text-sm font-bold text-white">
-                        {rel.arch}
+                      <span className="text-xs font-bold">{ctrl.gesture}</span>
+                      <span
+                        className={`font-mono-tech text-[10px] font-bold ${ctrl.tone}`}
+                      >
+                        {ctrl.stamp}
                       </span>
-                      <Smartphone
-                        className={`h-4 w-4 ${
-                          active ? 'text-[#0AD680]' : 'text-[#939AA3]'
-                        }`}
-                      />
                     </div>
-                    <p className="mt-1.5 text-xs font-semibold text-[#0AD680]">
-                      {rel.badge}
-                    </p>
-                    <p className="mt-2.5 text-xs leading-relaxed text-[#939AA3]">
-                      {rel.description}
+                    <p className="mt-2 text-[11px] leading-relaxed text-[#93AEB2]">
+                      {ctrl.detail}
                     </p>
                   </div>
-                  <p className="font-mono-tech mt-4 text-xs font-semibold text-white">
-                    Size: {rel.size}
-                  </p>
-                </button>
+                ))}
+              </div>
+
+              <div className="bento-reveal">
+                <GestureTrailCard />
+              </div>
+            </div>
+
+            <div className="bento-reveal space-y-4">
+              <InteractivePhoneDemo />
+              <div className="mx-auto flex max-w-[366px] items-center gap-3 rounded-[22px] bg-[#062124] p-4 text-[#F4F2EC]">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-[#C7C3F4]" />
+                <p className="text-xs leading-relaxed text-[#93AEB2]">
+                  <strong className="text-[#F4F2EC]">Safe Delete Queue:</strong>{' '}
+                  Left-swipes wait in your queue so you can review or restore
+                  before Android OS Trash.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. 39-BUCKET EXPLORER + COMPARISON TABLE */}
+        <section id="buckets" className="mx-auto max-w-6xl space-y-8 px-4 py-14">
+          <div className="bento-reveal rounded-[34px] bg-[#062124] p-6 text-[#F4F2EC] sm:p-10">
+            <div className="flex flex-col justify-between gap-6 border-b border-[#173D42] pb-6 md:flex-row md:items-end">
+              <div>
+                <h2 className="font-display text-3xl font-extrabold">
+                  39 automatic screenshot categories
+                </h2>
+                <p className="mt-1.5 text-sm text-[#93AEB2]">
+                  Offline OCR text search finds any receipt, Wi-Fi password, or
+                  order ID in milliseconds.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {PILLAR_GROUPS.map((group) => {
+                  const active = group.id === activePillarId;
+                  return (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => setActivePillarId(group.id)}
+                      className={`min-h-[40px] cursor-pointer rounded-full px-4 text-xs font-semibold transition ${
+                        active
+                          ? 'bg-[#C7C3F4] text-[#062124]'
+                          : 'border border-[#173D42] bg-[#0B2C30] text-[#93AEB2] hover:text-[#F4F2EC]'
+                      }`}
+                    >
+                      {group.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div ref={pillarContentRef} className="mt-6">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-[#93AEB2]">{activePillar.summary}</p>
+                <span className="font-mono-tech rounded-full bg-[#0B2C30] px-3 py-1 text-xs font-semibold text-[#C7C3F4]">
+                  {activePillar.count}
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {activePillar.items.map((item) => (
+                  <div
+                    key={item.title}
+                    className="pillar-item flex flex-col justify-between rounded-[22px] bg-[#FAF8F3] p-4 text-[#062124]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-bold">
+                        {item.title}
+                      </h3>
+                      <span className="font-mono-tech rounded-full bg-[#062124] px-2 py-0.5 text-[10px] font-bold text-[#C7C3F4]">
+                        {item.ttl}
+                      </span>
+                    </div>
+                    <p className="font-mono-tech mt-3 truncate text-[11px] font-medium text-[#566B6E]">
+                      {item.sample}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="bento-reveal overflow-hidden rounded-[30px] border border-[var(--border-subtle)] bg-[#062124] text-[#F4F2EC]">
+            <div className="border-b border-[#173D42] px-6 py-5">
+              <h2 className="font-display text-2xl font-extrabold">
+                Why choose tempshot over a standard phone gallery?
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#0B2C30] text-xs uppercase text-[#93AEB2]">
+                  <tr>
+                    <th className="px-6 py-3.5">Capability</th>
+                    <th className="px-6 py-3.5">Standard Gallery</th>
+                    <th className="px-6 py-3.5 text-[#C7C3F4]">tempshot</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#173D42]">
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <td className="px-6 py-4 font-semibold">{row.feature}</td>
+                      <td className="px-6 py-4 text-[#93AEB2]">{row.standard}</td>
+                      <td className="px-6 py-4 font-semibold text-[#C7C3F4]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Check className="h-4 w-4 shrink-0" />
+                          {row.tempshot}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. FAQ SECTION */}
+        <section id="faq" className="mx-auto max-w-6xl px-4 py-12">
+          <div className="bento-reveal mb-6">
+            <h2 className="font-display text-3xl font-extrabold">
+              Frequently asked questions
+            </h2>
+          </div>
+          <div className="space-y-3">
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={item.q}
+                  className="bento-reveal rounded-[24px] border border-[var(--border-subtle)] bg-[#062124] text-[#F4F2EC]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    aria-expanded={isOpen}
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-4 text-left"
+                  >
+                    <h3 className="font-display text-base font-bold">{item.q}</h3>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#C7C3F4] transition-transform ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <p className="border-t border-[#173D42] px-6 py-4 text-sm leading-relaxed text-[#93AEB2]">
+                      {item.a}
+                    </p>
+                  )}
+                </div>
               );
             })}
           </div>
+        </section>
 
-          {/* Direct GitHub Download CTA Bar */}
-          <div className="mt-8 flex flex-col items-stretch justify-between gap-4 rounded-2xl border border-white/10 bg-[#0D1014] p-5 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-white">
-                Selected Build: <span className="font-mono-tech text-[#0AD680]">{selectedAbi.arch}</span> ({selectedAbi.size})
+        {/* 7. DEVELOPER PROFILE (FROM abhijith-dev-io.web.app) */}
+        <section id="developer" className="mx-auto max-w-6xl px-4 py-8">
+          <div className="bento-reveal flex flex-col justify-between gap-6 rounded-[30px] border border-[var(--border-subtle)] bg-[#FAF8F3] p-6 text-[#062124] sm:p-8 md:flex-row md:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#566B6E]">
+                <UserCheck className="h-4 w-4" />
+                <span>About the Developer</span>
+              </div>
+              <h2 className="font-display mt-2 text-2xl font-extrabold sm:text-3xl">
+                Built by {DEVELOPER_INFO.name}
+              </h2>
+              <p className="mt-1 text-sm font-semibold text-[#566B6E]">
+                {DEVELOPER_INFO.role} • {DEVELOPER_INFO.affiliation}
               </p>
-              <p
-                title={selectedAbi.url}
-                className="font-mono-tech mt-1 truncate text-[11px] text-[#939AA3]"
-              >
-                {selectedAbi.url}
+              <p className="mt-3 text-sm leading-relaxed text-[#566B6E]">
+                {DEVELOPER_INFO.bio}
               </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {DEVELOPER_INFO.stack.map((tech) => (
+                  <span
+                    key={tech}
+                    className="font-mono-tech rounded-full bg-[#062124] px-3 py-1 text-[11px] font-semibold text-[#C7C3F4]"
+                  >
+                    {tech}
+                  </span>
+                ))}
+              </div>
             </div>
+
             <a
-              href={selectedAbi.url}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#0AD680] px-7 py-3.5 text-sm font-bold text-[#0B0D0F] transition hover:brightness-110"
+              href={DEVELOPER_INFO.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#062124] px-6 text-sm font-bold text-[#F4F2EC] transition hover:scale-[1.02]"
             >
-              <Download className="h-4 w-4" />
-              Download APK ({selectedAbi.size})
+              Visit Developer Portfolio
+              <ArrowUpRight className="h-4 w-4 text-[#C7C3F4]" />
             </a>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <footer className="border-t border-white/10 px-4 py-8 text-center text-xs text-[#939AA3]">
-        <p>
-          tempshot • Offline Android &amp; iOS screenshot intelligence. Built with
-          Flutter, Drift SQLite, ONNX Runtime &amp; ML Kit.
-        </p>
+        {/* 8. DIRECT APK DOWNLOAD HUB */}
+        <section id="download" className="mx-auto max-w-6xl px-4 pt-6 pb-20">
+          <div className="bento-reveal rounded-[34px] border border-[var(--border-subtle)] bg-[#062124] p-6 text-[#F4F2EC] sm:p-10">
+            <div className="flex flex-col justify-between gap-3 border-b border-[#173D42] pb-6 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="font-display text-3xl font-extrabold">
+                  Download tempshot for Android
+                </h2>
+                <p className="mt-1 text-sm text-[#93AEB2]">
+                  Choose your device architecture to install the offline release APK.
+                </p>
+              </div>
+              <span className="font-mono-tech self-start rounded-full bg-[#0B2C30] px-3.5 py-1.5 text-xs font-semibold text-[#C7C3F4]">
+                Android 8.0+
+              </span>
+            </div>
+
+            <div className="mt-6 grid gap-3 md:grid-cols-3">
+              {APK_RELEASES.map((rel) => {
+                const active = rel.id === selectedAbi.id;
+                return (
+                  <button
+                    key={rel.id}
+                    type="button"
+                    onClick={() => setSelectedAbi(rel)}
+                    className={`flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left transition ${
+                      active
+                        ? 'border-[#F4F2EC] bg-[#FAF8F3] text-[#062124]'
+                        : 'border-[#173D42] bg-[#0B2C30] text-[#F4F2EC] hover:border-[#C7C3F4]/45'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-tech text-sm font-bold">
+                          {rel.arch}
+                        </span>
+                        <Smartphone className="h-4 w-4 opacity-70" />
+                      </div>
+                      <p
+                        className={`mt-1 text-xs font-semibold ${
+                          active ? 'text-[#059669]' : 'text-[#C7C3F4]'
+                        }`}
+                      >
+                        {rel.badge}
+                      </p>
+                      <p
+                        className={`mt-2 text-xs leading-relaxed ${
+                          active ? 'text-[#566B6E]' : 'text-[#93AEB2]'
+                        }`}
+                      >
+                        {rel.description}
+                      </p>
+                    </div>
+                    <p className="font-mono-tech mt-3 text-xs font-bold">
+                      {rel.size}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-6 flex flex-col items-stretch justify-between gap-4 rounded-[22px] bg-[#031618] p-4 sm:flex-row sm:items-center">
+              <p className="font-mono-tech truncate text-xs text-[#93AEB2]">
+                Selected:{' '}
+                <span className="font-bold text-[#F4F2EC]">{selectedAbi.arch}</span>{' '}
+                • {selectedAbi.size}
+              </p>
+              <a
+                href={selectedAbi.url}
+                download
+                className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#C7C3F4] px-6 text-sm font-bold text-[#062124] transition hover:brightness-105"
+              >
+                <Download className="h-4 w-4" />
+                Download APK ({selectedAbi.size})
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* STRUCTURED FOOTER WITH WEBSITE URL, DEVELOPER LINK, TERMS & COOKIES */}
+      <footer className="border-t border-[var(--border-subtle)] bg-[#062124] px-4 py-12 text-xs text-[#93AEB2]">
+        <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-4">
+          <div className="md:col-span-2">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/icon.png"
+                alt="tempshot footer logo"
+                className="h-7 w-7 rounded-lg border border-[#173D42]"
+              />
+              <span className="font-display text-base font-extrabold text-[#F4F2EC]">
+                tempshot®
+              </span>
+            </div>
+            <p className="mt-3 max-w-md leading-relaxed">
+              Offline Android screenshot organizer and storage cleaner with local
+              AI image filtration, 39 smart buckets, and Tinder-style swipe
+              cleanup. Zero cloud uploads, zero tracking.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <a
+                href={SITE_INFO.url}
+                className="inline-flex items-center gap-1.5 font-mono-tech text-[#C7C3F4] hover:underline"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                {SITE_INFO.url}
+              </a>
+              <span className="text-[#173D42]">•</span>
+              <a
+                href={`mailto:${SITE_INFO.supportEmail}`}
+                className="text-[#F4F2EC] hover:underline"
+              >
+                {SITE_INFO.supportEmail}
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#F4F2EC]">
+              Product
+            </h3>
+            <ul className="mt-3 space-y-2">
+              <li>
+                <a href="#ai-filter" className="hover:text-[#C7C3F4]">
+                  Local AI Filtration
+                </a>
+              </li>
+              <li>
+                <a href="#lab" className="hover:text-[#C7C3F4]">
+                  Tinder-Style Swipe Demo
+                </a>
+              </li>
+              <li>
+                <a href="#buckets" className="hover:text-[#C7C3F4]">
+                  39 Smart Categories
+                </a>
+              </li>
+              <li>
+                <a href="#download" className="hover:text-[#C7C3F4]">
+                  Download Android APK
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#F4F2EC]">
+              Developer &amp; Legal
+            </h3>
+            <ul className="mt-3 space-y-2">
+              <li>
+                <a
+                  href={DEVELOPER_INFO.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[#C7C3F4] hover:underline"
+                >
+                  {DEVELOPER_INFO.name} Portfolio
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc('terms')}
+                  className="cursor-pointer hover:text-[#F4F2EC]"
+                >
+                  Terms &amp; Conditions
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc('cookies')}
+                  className="cursor-pointer hover:text-[#F4F2EC]"
+                >
+                  Cookie Policy
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setShowCookieBanner(true)}
+                  className="cursor-pointer text-[#C7C3F4] hover:underline"
+                >
+                  Cookie Settings
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mx-auto mt-10 flex max-w-6xl flex-col justify-between gap-2 border-t border-[#173D42] pt-6 text-[11px] sm:flex-row">
+          <p>
+            © 2026 {SITE_INFO.name} ({SITE_INFO.domain}). Built by{' '}
+            <a
+              href={DEVELOPER_INFO.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[#F4F2EC] underline"
+            >
+              {DEVELOPER_INFO.name}
+            </a>
+            .
+          </p>
+          <p>100% On-Device Processing • Essential Cookies Only</p>
+        </div>
       </footer>
+
+      <LegalModal activeDoc={legalDoc} onClose={() => setLegalDoc(null)} />
+      <CookieBanner
+        visible={showCookieBanner}
+        onAccept={() => handleCookieChoice('accepted')}
+        onEssentialOnly={() => handleCookieChoice('essential')}
+        onOpenPolicy={() => setLegalDoc('cookies')}
+      />
     </div>
   );
 }

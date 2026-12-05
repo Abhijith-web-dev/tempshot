@@ -31,6 +31,8 @@ class AppUpdateState {
     this.errorMessage,
     this.lastCheckedAt,
     this.autoCheckEnabled = true,
+    this.notifyUpToDate = false,
+    this.showPopupModal = false,
     this.bannerDismissed = false,
   });
 
@@ -44,6 +46,8 @@ class AppUpdateState {
   final String? errorMessage;
   final DateTime? lastCheckedAt;
   final bool autoCheckEnabled;
+  final bool notifyUpToDate;
+  final bool showPopupModal;
   final bool bannerDismissed;
 
   bool get showHomeBanner =>
@@ -64,6 +68,8 @@ class AppUpdateState {
     String? errorMessage,
     DateTime? lastCheckedAt,
     bool? autoCheckEnabled,
+    bool? notifyUpToDate,
+    bool? showPopupModal,
     bool? bannerDismissed,
     bool clearError = false,
   }) {
@@ -78,6 +84,8 @@ class AppUpdateState {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
       autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
+      notifyUpToDate: notifyUpToDate ?? this.notifyUpToDate,
+      showPopupModal: showPopupModal ?? this.showPopupModal,
       bannerDismissed: bannerDismissed ?? this.bannerDismissed,
     );
   }
@@ -104,27 +112,40 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   final AppUpdateService _service;
   final AppDatabase _db;
   static const _autoCheckPrefKey = 'auto_check_updates';
-  bool _checkedThisSession = false;
+  static const _notifyUpToDatePrefKey = 'notify_up_to_date';
+  DateTime? _lastAutoCheckAt;
 
   Future<void> _hydrate() async {
     final installed = await _service.readInstalledInfo();
     final pref = await _db.getPreference(_autoCheckPrefKey);
+    final upToDatePref = await _db.getPreference(_notifyUpToDatePrefKey);
     if (!mounted) return;
     state = state.copyWith(
       installed: installed,
       autoCheckEnabled: pref != 'false',
+      notifyUpToDate: upToDatePref == 'true',
     );
   }
 
-  Future<void> runAutoCheckIfEnabled() async {
-    if (_checkedThisSession) return;
-    _checkedThisSession = true;
+  /// Checks GitHub on app open/resume (debounced by 15s) and shows the
+  /// update popup modal ONLY when a newer version is available.
+  Future<void> runAutoCheckIfEnabled({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force &&
+        _lastAutoCheckAt != null &&
+        now.difference(_lastAutoCheckAt!).inSeconds < 15) {
+      return;
+    }
+    _lastAutoCheckAt = now;
     final pref = await _db.getPreference(_autoCheckPrefKey);
     final enabled = pref != 'false';
     if (!mounted) return;
-    state = state.copyWith(autoCheckEnabled: enabled);
+    state = state.copyWith(
+      autoCheckEnabled: enabled,
+      notifyUpToDate: false,
+    );
     if (!enabled) return;
-    await checkForUpdates(silent: true);
+    await checkForUpdates(silent: true, triggerModal: true);
   }
 
   Future<void> setAutoCheckEnabled(bool enabled) async {
@@ -132,7 +153,19 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     if (mounted) state = state.copyWith(autoCheckEnabled: enabled);
   }
 
-  Future<void> checkForUpdates({bool silent = false}) async {
+  Future<void> setNotifyUpToDate(bool enabled) async {
+    await _db.setPreference(_notifyUpToDatePrefKey, '$enabled');
+    if (mounted) state = state.copyWith(notifyUpToDate: enabled);
+  }
+
+  void dismissPopupModal() {
+    state = state.copyWith(showPopupModal: false);
+  }
+
+  Future<void> checkForUpdates({
+    bool silent = false,
+    bool triggerModal = false,
+  }) async {
     if (state.status == AppUpdateStatus.checking ||
         state.status == AppUpdateStatus.downloading) {
       return;
@@ -144,6 +177,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     try {
       final result = await _service.checkForUpdate();
       if (!mounted) return;
+      final shouldPopup = triggerModal && result.updateAvailable;
       state = state.copyWith(
         installed: result.installed,
         release: result.latest,
@@ -151,6 +185,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         status: result.updateAvailable
             ? AppUpdateStatus.available
             : AppUpdateStatus.upToDate,
+        showPopupModal: shouldPopup,
         bannerDismissed: false,
       );
     } catch (e) {

@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempshot/core/constants/classification_rules.dart';
 import 'package:tempshot/core/database/app_database.dart';
+import 'package:tempshot/core/services/auto_filter_confirm_model.dart';
 import 'package:tempshot/core/services/ocr_classifier_service.dart';
 
 void main() {
@@ -446,6 +449,173 @@ void main() {
         ocrText: '',
       );
       expect(screenshotOfBlankPhoto, isFalse);
+    });
+  });
+
+  group('AutoFilterConfirmationModel (<5MB) & Payment/Bills precision', () {
+    test('model asset is strictly under 5MB and loads cleanly', () async {
+      final assetFile = File('assets/models/auto_confirm_model.json');
+      expect(await assetFile.exists(), isTrue);
+      expect(await assetFile.length(), lessThan(5 * 1024 * 1024));
+
+      final model = await AutoFilterConfirmationModel.load();
+      final rejectedPhoto = model.evaluate(
+        candidateCategory: ScreenshotCategory.general.id,
+        rawText: '',
+        baseConfidence: 0.5,
+        hasCameraExif: false,
+        isScreenshotPathOrSubtype: false,
+        hasUiChrome: false,
+        onnxScreenLabel: 'other',
+        onnxScreenConfidence: 0.9,
+      );
+      expect(rejectedPhoto.shouldStore, isFalse);
+    });
+
+    test('prevents promos, chats, portfolios & blank finances screens from payment',
+        () {
+      final promoAd = OcrClassifierService.classifyText(
+        'Get flat ₹100 cashback on Paytm! Use code PAY100 today',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.78,
+      );
+      expect(promoAd.category, isNot(ScreenshotCategory.payment.id));
+      expect(promoAd.category, ScreenshotCategory.coupons.id);
+
+      final chatMoney = OcrClassifierService.classifyText(
+        'WhatsApp • Last seen today\nHey bro send ₹500 on gpay later\nTyping...',
+        onnxScreenLabel: 'message-chat',
+        onnxScreenConfidence: 0.88,
+      );
+      expect(chatMoney.category, ScreenshotCategory.social.id);
+
+      final blankFinancesScreen = OcrClassifierService.classifyText(
+        'Welcome back\nAccount settings',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.72,
+      );
+      expect(blankFinancesScreen.category, isNot(ScreenshotCategory.payment.id));
+
+      final stockPortfolio = OcrClassifierService.classifyText(
+        'Equity Holdings Summary\nPortfolio Value: ₹1,25,000\nAnalytics Statement Period',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.81,
+      );
+      expect(stockPortfolio.category, ScreenshotCategory.reports.id);
+    });
+
+    test('routes GST invoices, restaurant bills & utility receipts to bills',
+        () {
+      final restaurantReceipt = OcrClassifierService.classifyText(
+        'Domino Pizza Tax Invoice\nBill No: 4412\nSubtotal: ₹600\nCGST 2.5%: ₹15\nSGST 2.5%: ₹15\nGrand Total: ₹630\nPaid via GPay',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.85,
+      );
+      expect(restaurantReceipt.category, ScreenshotCategory.bills.id);
+      expect(restaurantReceipt.ttl, const Duration(days: 30));
+
+      final fiberBill = OcrClassifierService.classifyText(
+        'JioFiber Postpaid Bill\nInvoice No: JF-9921\nBilling Period: Nov 2026\nDue Date: 20 Dec\nAmount Payable: ₹999',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.79,
+      );
+      expect(fiberBill.category, ScreenshotCategory.bills.id);
+    });
+
+    test('v3 local OCR filtration rejects gibberish noise while keeping valid OTPs',
+        () {
+      final gibberish = AutoFilterConfirmationModel.instance.evaluate(
+        candidateCategory: ScreenshotCategory.general.id,
+        rawText: 'xk#9! qz@ / m%2 &^ ~|z',
+        baseConfidence: 0.5,
+        hasCameraExif: false,
+        isScreenshotPathOrSubtype: false,
+        hasUiChrome: false,
+        onnxScreenLabel: 'other',
+        onnxScreenConfidence: 0.85,
+      );
+      expect(gibberish.shouldStore, isFalse);
+      expect(gibberish.filterReason, 'filtered_ocr_gibberish');
+
+      final validOtp = AutoFilterConfirmationModel.instance.evaluate(
+        candidateCategory: ScreenshotCategory.ephemeral.id,
+        rawText: 'Your verification code is 482910',
+        baseConfidence: 0.8,
+        hasCameraExif: false,
+        isScreenshotPathOrSubtype: false,
+        hasUiChrome: false,
+      );
+      expect(validOtp.shouldStore, isTrue);
+    });
+
+    test('custom Rust 39-class AI model classifies all new smartphone categories & stays < 5 MB',
+        () {
+      final modelFile = File('assets/models/rust_35class_model.bin');
+      expect(modelFile.existsSync(), isTrue);
+      expect(modelFile.lengthSync(), lessThan(5 * 1024 * 1024));
+
+      final cases = <String, String>{
+        'Traceback (most recent call last): File main.py line 42 NullPointerException Error: connection refused':
+            ScreenshotCategory.codeErrors.id,
+        'To-Do List [ ] Buy milk and eggs [x] Pay internet bill [ ] Pack charger Grocery List':
+            ScreenshotCategory.todo.id,
+        'Contact Card Rahul Verma Mobile +91 98450 12345 Email rahul.verma@acme.io':
+            ScreenshotCategory.contacts.id,
+        'POV: When the code compiles on the first try Nobody: Me at 3am LOL meme':
+            ScreenshotCategory.memes.id,
+        'The only way to do great work is to love what you do. — Steve Jobs Quote of the Day':
+            ScreenshotCategory.quotes.id,
+        'Airbnb Booking Confirmed Check-in 18 Nov 2:00 PM Check-out 21 Nov Reservation Code HM9281':
+            ScreenshotCategory.hotels.id,
+        'Swiggy Order Tracking Your food is being prepared Arriving in 22 mins Paneer Butter Masala':
+            ScreenshotCategory.foodOrders.id,
+        'Recipe Ingredients 2 cups flour 1 tsp baking powder Prep Time 15 mins Cook Time 25 mins Bake at 180C':
+            ScreenshotCategory.recipes.id,
+        'IMDb 8.7/10 Watchlist Netflix Season 2 Episode 4 Sci-Fi Thriller Trailer':
+            ScreenshotCategory.movies.id,
+        'Spotify Now Playing Blinding Lights The Weeknd Add to Playlist Liked Songs 3:20':
+            ScreenshotCategory.music.id,
+        'Outfit Inspiration Oversized Linen Shirt Beige Trousers Size Chart M L XL Styling':
+            ScreenshotCategory.fashion.id,
+        'Workout Routine Push Day Bench Press 4 sets x 10 reps Squats Deadlift Calories 420 kcal':
+            ScreenshotCategory.fitness.id,
+        'Victory Royale! Match Stats 12 Kills K/D 4.2 High Score 28,450 XP Rank Diamond':
+            ScreenshotCategory.gaming.id,
+        'Wi-Fi Network SSID HomeFiber_5G Password: SunnyDay#2026 Security WPA2 IP 192.168.1.1':
+            ScreenshotCategory.wifiNetwork.id,
+        'Settings Developer Options USB Debugging Enable Toggle Tutorial Step 1 Open Privacy':
+            ScreenshotCategory.appSettings.id,
+        'Google Calendar Event Reminder Product Launch Webinar Thu 3:00 PM Join Meet':
+            ScreenshotCategory.calendarEvents.id,
+        'Breaking News Reserve Bank Announces Repo Rate Decision Read Full Article 10 mins ago':
+            ScreenshotCategory.news.id,
+        'Slide 14 of 32 System Architecture Microservices Overview Q&A Webinar Deck':
+            ScreenshotCategory.slides.id,
+      };
+
+      for (final entry in cases.entries) {
+        final res = OcrClassifierService.classifyText(
+          entry.key,
+          flatUiRatio: 0.72,
+          uiEdgeSharpness: 0.34,
+          paletteSparsity: 0.56,
+        );
+        expect(
+          res.category,
+          entry.value,
+          reason:
+              'Expected ${entry.value} for "${entry.key}", got ${res.category} (conf=${res.confidence.toStringAsFixed(3)})',
+        );
+      }
+
+      final blankRes = OcrClassifierService.classifyText(
+        '',
+        flatUiRatio: 0.96,
+        uiEdgeSharpness: 0.04,
+        paletteSparsity: 0.94,
+      );
+      expect(blankRes.category, ScreenshotCategory.blankCaptures.id);
+      expect(blankRes.ttl, const Duration(hours: 1));
     });
   });
 }

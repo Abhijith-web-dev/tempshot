@@ -76,6 +76,8 @@ flutter:
 
   assets:
     - assets/models/phone_screen_classifier.fp16.onnx
+    - assets/models/auto_confirm_model.json
+    - assets/models/rust_35class_model.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:

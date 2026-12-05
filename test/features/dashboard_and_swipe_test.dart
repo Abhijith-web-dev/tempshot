@@ -186,6 +186,7 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference('notify_up_to_date', 'false');
 
     await tester.pumpWidget(
       ProviderScope(
@@ -362,6 +363,7 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference('notify_up_to_date', 'false');
 
     await tester.pumpWidget(
       ProviderScope(
@@ -500,6 +502,7 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference('notify_up_to_date', 'false');
 
     final now = DateTime.now();
     await db.upsertScreenshot(
@@ -595,9 +598,150 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('StorageMeterCard shows MB freed and Swipe Digest MB ratio',
+      (tester) async {
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'freed_1',
+        category: ScreenshotCategory.general.id,
+        fileSizeBytes: const Value(10 * 1024 * 1024),
+        capturedAt: DateTime.now(),
+        status: const Value(ScreenshotStatus.trashed),
+      ),
+    );
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'digest_1',
+        category: ScreenshotCategory.ephemeral.id,
+        fileSizeBytes: const Value(10 * 1024 * 1024),
+        capturedAt: DateTime.now().subtract(const Duration(days: 2)),
+        expiresAt: Value(DateTime.now().subtract(const Duration(hours: 1))),
+        status: const Value(ScreenshotStatus.pending),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10.0 MB'), findsOneWidget);
+    expect(find.text('10.0 MB freed (1 swept) • 10.0 MB in digest'),
+        findsOneWidget);
+    expect(find.text('10.0 MB • 1 EXPIRED'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('TempshotApp shows update popup ONLY when newer release exists',
+      (tester) async {
+    final noopGallery = _NoopGalleryService(
+      database: db,
+      classifier: OcrClassifierService(),
+    );
+
+    // 1. Up to date -> NO popup modal on open.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          galleryServiceProvider.overrideWithValue(noopGallery),
+          appUpdateServiceProvider.overrideWithValue(_NoopUpdateService()),
+        ],
+        child: const TempshotApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('App is Up to Date'), findsNothing);
+    expect(find.text('New Update Available'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+
+    // 2. Newer release available -> popup modal opens automatically.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          galleryServiceProvider.overrideWithValue(noopGallery),
+          appUpdateServiceProvider.overrideWithValue(
+            _NoopUpdateService(updateAvailable: true),
+          ),
+        ],
+        child: const TempshotApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Update Available'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Update Now'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect(find.text('New Update Available'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('TinderSwipeScreen Undo restores swiped card cleanly',
+      (tester) async {
+    final now = DateTime.now();
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'undo_1',
+        filePath: const Value('/Pictures/Screenshots/undo_1.png'),
+        category: ScreenshotCategory.general.id,
+        capturedAt: now,
+      ),
+    );
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'undo_2',
+        filePath: const Value('/Pictures/Screenshots/undo_2.png'),
+        category: ScreenshotCategory.general.id,
+        capturedAt: now.subtract(const Duration(minutes: 1)),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: TinderSwipeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect((await db.getByAssetId('undo_1'))?.status, ScreenshotStatus.trashQueued);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await db.getByAssetId('undo_1'))?.status, ScreenshotStatus.pending);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }
 
 class _NoopUpdateService extends AppUpdateService {
+  _NoopUpdateService({this.updateAvailable = false});
+
+  final bool updateAvailable;
+
   @override
   Future<InstalledAppInfo> readInstalledInfo() async => const InstalledAppInfo(
         version: '1.0.1',
@@ -606,14 +750,23 @@ class _NoopUpdateService extends AppUpdateService {
       );
 
   @override
-  Future<UpdateCheckResult> checkForUpdate() async => const UpdateCheckResult(
-        installed: InstalledAppInfo(
+  Future<UpdateCheckResult> checkForUpdate() async => UpdateCheckResult(
+        installed: const InstalledAppInfo(
           version: '1.0.1',
           buildNumber: 2,
           supportedAbis: ['arm64-v8a'],
         ),
-        latest: null,
-        updateAvailable: false,
+        latest: updateAvailable
+            ? const UpdateReleaseInfo(
+                version: '1.0.2',
+                buildNumber: 3,
+                tag: 'v1.0.2',
+                notes: 'Background scanning & 25+ img/s optimization.',
+                apkUrl: 'https://example.com/arm64.apk',
+                htmlUrl: 'https://github.com/Abhijith-web-dev/tempshot/releases',
+              )
+            : null,
+        updateAvailable: updateAvailable,
       );
 }
 

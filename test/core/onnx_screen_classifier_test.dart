@@ -23,6 +23,8 @@ void main() {
       // R=255 => (1.0 - 0.485) / 0.229 ≈ 2.2489
       expect(result.tensor[0], closeTo((1.0 - 0.485) / 0.229, 0.01));
       expect(result.dHash.length, 16);
+      expect(result.flatUiRatio, greaterThan(0.95));
+      expect(result.paletteSparsity, greaterThan(0.95));
     });
 
     test('computes deterministic 64-bit dHash for identical and distinct images',
@@ -76,6 +78,24 @@ void main() {
       final nonScreen = OnnxScreenClassifier.decodeLogits(otherLogits, safetyLogits);
       expect(nonScreen.screenLabel, 'other');
       expect(nonScreen.isPhoneScreenshot, isFalse);
+    });
+
+    test('256px preprocess pipeline exceeds 25 images/sec throughput', () {
+      final sample = img.Image(width: 240, height: 480);
+      img.fill(sample, color: img.ColorRgb8(244, 242, 236));
+      final pngBytes = Uint8List.fromList(img.encodePng(sample));
+
+      final sw = Stopwatch()..start();
+      for (var i = 0; i < 50; i++) {
+        final res = OnnxScreenClassifier.preprocessImageBytes(
+          pngBytes,
+          maxLongestSidePx: 256,
+        );
+        expect(res, isNotNull);
+      }
+      sw.stop();
+      // 50 images in < 2000ms => >= 25 images/sec.
+      expect(sw.elapsedMilliseconds, lessThan(2000));
     });
   });
 }

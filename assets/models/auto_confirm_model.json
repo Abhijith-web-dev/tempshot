@@ -1,0 +1,49 @@
+{
+  "modelName": "tempshot_auto_filter_confirm",
+  "version": 3,
+  "maxSizeBytesLimit": 5242880,
+  "filterThreshold": 0.48,
+  "featureWeights": {
+    "payment": {
+      "bias": -1.4,
+      "confirmedTransfer": 3.2,
+      "upiVpaWithAmount": 2.8,
+      "hasAmount": 1.1,
+      "onnxFinances": 0.9,
+      "hasBillInvoiceMarker": -3.1,
+      "hasPromoMarker": -2.8,
+      "hasChatMarker": -2.2,
+      "hasProductShopMarker": -2.4,
+      "hasReportMarker": -2.6,
+      "hasQrMarker": -2.4,
+      "hasPosterMarker": -2.5
+    },
+    "bills": {
+      "bias": -1.2,
+      "hasBillInvoiceMarker": 3.5,
+      "hasTaxTaxationMarker": 2.9,
+      "hasUtilityDueMarker": 3.1,
+      "hasSubtotalOrGrandTotal": 2.7,
+      "hasAmount": 1.1,
+      "onnxFinances": 0.6,
+      "confirmedTransfer": -0.6,
+      "hasMedicalDocMarker": -2.5,
+      "hasPromoMarker": -2.8
+    },
+    "filtration": {
+      "bias": -0.25,
+      "hasUiChrome": 1.4,
+      "isScreenshotPathOrSubtype": 1.6,
+      "alnumDensityOk": 1.0,
+      "hasStructuredDocSignal": 1.5,
+      "flatUiHigh": 1.25,
+      "edgeSharpUi": 0.9,
+      "sparseUiPalette": 0.75,
+      "ocrCleanStructured": 1.3,
+      "ocrIsGibberish": -2.6,
+      "hasCameraExif": -2.8,
+      "isNoTextPhotoVisual": -2.4,
+      "isLowValueSingleLine": -1.3
+    }
+  }
+}

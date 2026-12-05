@@ -1,0 +1,20 @@
+[package]
+name = "tempshot_ai"
+version = "1.0.0"
+edition = "2021"
+description = "Custom quantized 39-class local AI classifier for TempShot smartphone screenshots"
+
+[lib]
+name = "tempshot_ai"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "train_model"
+path = "src/bin/train_model.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -258,3 +258,186 @@ class SystemUpdateCard extends ConsumerWidget {
   static String _fmtMb(int bytes) =>
       (bytes / (1024 * 1024)).toStringAsFixed(1);
 }
+
+/// BRIK Bento On-Open System Update Popup Modal displaying whether a newer
+/// GitHub release is available or the installed version is already up to date.
+Future<void> showSystemUpdateModal(BuildContext context, WidgetRef ref) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) => const _SystemUpdateDialog(),
+  ).whenComplete(() {
+    ref.read(appUpdateProvider.notifier).dismissPopupModal();
+  });
+}
+
+class _SystemUpdateDialog extends ConsumerWidget {
+  const _SystemUpdateDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(appUpdateProvider);
+    final controller = ref.read(appUpdateProvider.notifier);
+    final theme = Theme.of(context);
+    final release = update.release;
+    final hasUpdate = update.status == AppUpdateStatus.available ||
+        update.status == AppUpdateStatus.downloading ||
+        update.status == AppUpdateStatus.readyToInstall ||
+        update.status == AppUpdateStatus.needsPermission;
+    final isDownloading = update.status == AppUpdateStatus.downloading;
+    final pctInt = (update.downloadProgress * 100).round().clamp(0, 100);
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BentoSlab(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      hasUpdate
+                          ? LucideIcons.sparkles
+                          : LucideIcons.checkCircle2,
+                      color: AppTheme.lavender,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        hasUpdate
+                            ? 'New Update Available'
+                            : 'App is Up to Date',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppTheme.warmBone,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    LavenderPillBadge(
+                      label: hasUpdate
+                          ? 'v${release?.version ?? ''}'
+                          : 'v${update.installed.version}',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  hasUpdate
+                      ? (release != null && release.notes.isNotEmpty
+                          ? release.notes
+                          : 'Version ${release?.version ?? ''} is ready from GitHub.')
+                      : 'Running latest version v${update.installed.version} (+${update.installed.buildNumber}).',
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppTheme.warmBone.withValues(alpha: 0.76),
+                    height: 1.4,
+                  ),
+                ),
+                if (isDownloading) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Text(
+                        '$pctInt%',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppTheme.warmBone,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SegmentedMeter(
+                          progress: update.downloadProgress,
+                          segments: 12,
+                          height: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.warmBone,
+                          side: BorderSide(
+                            color: AppTheme.warmBone.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(hasUpdate ? 'Later' : 'Done'),
+                      ),
+                    ),
+                    if (hasUpdate) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.lavender,
+                            foregroundColor: AppTheme.deepTeal,
+                          ),
+                          onPressed: isDownloading
+                              ? null
+                              : (update.status == AppUpdateStatus.readyToInstall ||
+                                      update.status ==
+                                          AppUpdateStatus.needsPermission
+                                  ? controller.retryInstall
+                                  : controller.downloadAndInstall),
+                          child: Text(
+                            isDownloading
+                                ? 'Downloading'
+                                : (update.status ==
+                                            AppUpdateStatus.readyToInstall ||
+                                        update.status ==
+                                            AppUpdateStatus.needsPermission
+                                    ? 'Install'
+                                    : 'Update Now'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (!hasUpdate) ...[
+            const BentoNotchDivider(),
+            BentoSlab(
+              dark: false,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              child: CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'Only popup when update is available',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                ),
+                value: !update.notifyUpToDate,
+                onChanged: (onlyOutdated) {
+                  if (onlyOutdated != null) {
+                    controller.setNotifyUpToDate(!onlyOutdated);
+                  }
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

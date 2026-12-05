@@ -279,6 +279,46 @@ abstract final class AppTheme {
         return const Color(0xFF0D9488);
       case 'protected':
         return const Color(0xFF7C3AED);
+      case 'slides':
+        return const Color(0xFF6366F1);
+      case 'code_errors':
+        return const Color(0xFFDC2626);
+      case 'todo':
+        return const Color(0xFF16A34A);
+      case 'contacts':
+        return const Color(0xFF0284C7);
+      case 'memes':
+        return const Color(0xFFF59E0B);
+      case 'quotes':
+        return const Color(0xFF9333EA);
+      case 'hotels':
+        return const Color(0xFF0D9488);
+      case 'food_orders':
+        return const Color(0xFFEA580C);
+      case 'recipes':
+        return const Color(0xFFD97706);
+      case 'movies':
+        return const Color(0xFFE11D48);
+      case 'music':
+        return const Color(0xFF10B981);
+      case 'fashion':
+        return const Color(0xFFDB2777);
+      case 'fitness':
+        return const Color(0xFF059669);
+      case 'gaming':
+        return const Color(0xFF7C3AED);
+      case 'wifi_network':
+        return const Color(0xFF0284C7);
+      case 'app_settings':
+        return const Color(0xFF475569);
+      case 'wallpapers':
+        return const Color(0xFF8B5CF6);
+      case 'calendar_events':
+        return const Color(0xFF2563EB);
+      case 'news':
+        return const Color(0xFFB91C1C);
+      case 'blank_captures':
+        return const Color(0xFF6B7280);
       default:
         return const Color(0xFF4B5563);
     }

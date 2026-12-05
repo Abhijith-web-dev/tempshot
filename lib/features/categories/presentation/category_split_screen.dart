@@ -45,25 +45,44 @@ class _CategorySplitScreenState extends ConsumerState<CategorySplitScreen> {
               if (_viewFilter == 'finance') {
                 return c == ScreenshotCategory.bills ||
                     c == ScreenshotCategory.coupons ||
-                    c == ScreenshotCategory.wishlist;
+                    c == ScreenshotCategory.wishlist ||
+                    c == ScreenshotCategory.fashion;
               }
               if (_viewFilter == 'health_docs') {
                 return c == ScreenshotCategory.medical ||
                     c == ScreenshotCategory.reports ||
                     c == ScreenshotCategory.forms ||
-                    c == ScreenshotCategory.protected;
+                    c == ScreenshotCategory.protected ||
+                    c == ScreenshotCategory.slides ||
+                    c == ScreenshotCategory.codeErrors ||
+                    c == ScreenshotCategory.todo ||
+                    c == ScreenshotCategory.recipes ||
+                    c == ScreenshotCategory.fitness;
               }
               if (_viewFilter == 'social_wishes') {
                 return c == ScreenshotCategory.greetings ||
                     c == ScreenshotCategory.posters ||
-                    c == ScreenshotCategory.social;
+                    c == ScreenshotCategory.social ||
+                    c == ScreenshotCategory.memes ||
+                    c == ScreenshotCategory.quotes ||
+                    c == ScreenshotCategory.movies ||
+                    c == ScreenshotCategory.music ||
+                    c == ScreenshotCategory.gaming ||
+                    c == ScreenshotCategory.wallpapers ||
+                    c == ScreenshotCategory.news;
               }
               if (_viewFilter == 'schedules_qr') {
                 return c == ScreenshotCategory.qr ||
                     c == ScreenshotCategory.timetable ||
                     c == ScreenshotCategory.ticket ||
                     c == ScreenshotCategory.maps ||
-                    c == ScreenshotCategory.ephemeral;
+                    c == ScreenshotCategory.ephemeral ||
+                    c == ScreenshotCategory.hotels ||
+                    c == ScreenshotCategory.foodOrders ||
+                    c == ScreenshotCategory.calendarEvents ||
+                    c == ScreenshotCategory.wifiNetwork ||
+                    c == ScreenshotCategory.appSettings ||
+                    c == ScreenshotCategory.contacts;
               }
               if (_viewFilter == 'expired') {
                 return (statsMap[c.id]?.expiredCount ?? 0) > 0;
@@ -71,7 +90,9 @@ class _CategorySplitScreenState extends ConsumerState<CategorySplitScreen> {
               if (_viewFilter == 'protected') {
                 return c == ScreenshotCategory.protected ||
                     c == ScreenshotCategory.medical ||
-                    c == ScreenshotCategory.notes;
+                    c == ScreenshotCategory.notes ||
+                    c == ScreenshotCategory.wifiNetwork ||
+                    c == ScreenshotCategory.contacts;
               }
               return true;
             }).toList();
@@ -580,6 +601,46 @@ class _ExpandableCategoryCard extends StatelessWidget {
         return LucideIcons.shieldCheck;
       case ScreenshotCategory.general:
         return LucideIcons.image;
+      case ScreenshotCategory.slides:
+        return LucideIcons.presentation;
+      case ScreenshotCategory.codeErrors:
+        return LucideIcons.terminal;
+      case ScreenshotCategory.todo:
+        return LucideIcons.checkSquare;
+      case ScreenshotCategory.contacts:
+        return LucideIcons.contact;
+      case ScreenshotCategory.memes:
+        return LucideIcons.laugh;
+      case ScreenshotCategory.quotes:
+        return LucideIcons.quote;
+      case ScreenshotCategory.hotels:
+        return LucideIcons.bed;
+      case ScreenshotCategory.foodOrders:
+        return LucideIcons.utensils;
+      case ScreenshotCategory.recipes:
+        return LucideIcons.chefHat;
+      case ScreenshotCategory.movies:
+        return LucideIcons.film;
+      case ScreenshotCategory.music:
+        return LucideIcons.music;
+      case ScreenshotCategory.fashion:
+        return LucideIcons.shirt;
+      case ScreenshotCategory.fitness:
+        return LucideIcons.dumbbell;
+      case ScreenshotCategory.gaming:
+        return LucideIcons.gamepad2;
+      case ScreenshotCategory.wifiNetwork:
+        return LucideIcons.wifi;
+      case ScreenshotCategory.appSettings:
+        return LucideIcons.settings;
+      case ScreenshotCategory.wallpapers:
+        return LucideIcons.smartphone;
+      case ScreenshotCategory.calendarEvents:
+        return LucideIcons.calendarCheck;
+      case ScreenshotCategory.news:
+        return LucideIcons.newspaper;
+      case ScreenshotCategory.blankCaptures:
+        return LucideIcons.eyeOff;
     }
   }
 }

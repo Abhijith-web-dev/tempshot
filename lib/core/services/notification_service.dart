@@ -45,8 +45,10 @@ class NotificationService {
   static final NotificationService instance = NotificationService._();
 
   static const _digestNotificationId = 9001;
+  static const _bgScanNotificationId = 9002;
   static const _digestChannelId = 'snapsweep_digest';
   static const _instantChannelId = 'snapsweep_instant';
+  static const _bgScanChannelId = 'snapsweep_bg_scan';
 
   static const actionKeepForever = 'keep_forever';
   static const actionExpire24h = 'expire_24h';
@@ -59,6 +61,7 @@ class NotificationService {
   Future<void> initialize() async {
     if (_initialized) return;
     tz.initializeTimeZones();
+    _syncLocalTimezone();
 
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -82,6 +85,18 @@ class NotificationService {
       _initialized = true;
     } catch (_) {
       // Safe fallback if notification channel/icon lookup fails on OEM ROMs.
+    }
+  }
+
+  /// Aligns `tz.local` with the device's current UTC offset so scheduled
+  /// digests fire in local wall-clock time instead of UTC.
+  static void _syncLocalTimezone() {
+    final targetOffset = DateTime.now().timeZoneOffset;
+    for (final loc in tz.timeZoneDatabase.locations.values) {
+      if (loc.currentTimeZone.offset == targetOffset) {
+        tz.setLocalLocation(loc);
+        return;
+      }
     }
   }
 
@@ -180,5 +195,43 @@ class NotificationService {
       ),
       payload: assetId,
     );
+  }
+
+  /// Shows a silent ongoing progress notification when scanning continues in background.
+  Future<void> showBackgroundScanProgress(int processed, int total) async {
+    try {
+      await initialize();
+      final indeterminate = total <= 0;
+      await _plugin.show(
+        id: _bgScanNotificationId,
+        title: 'Scanning screenshots in background',
+        body: indeterminate
+            ? 'Checking for new screenshots...'
+            : '$processed / $total checked',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _bgScanChannelId,
+            'Background Screenshot Scan',
+            channelDescription: 'Silent progress while indexing screenshots',
+            importance: Importance.low,
+            priority: Priority.low,
+            onlyAlertOnce: true,
+            ongoing: true,
+            showProgress: true,
+            indeterminate: indeterminate,
+            maxProgress: total > 0 ? total : 0,
+            progress: processed.clamp(0, total > 0 ? total : 0),
+          ),
+          iOS: const DarwinNotificationDetails(presentSound: false),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  /// Dismisses the background scan progress notification when finished.
+  Future<void> cancelBackgroundScanProgress() async {
+    try {
+      await _plugin.cancel(id: _bgScanNotificationId);
+    } catch (_) {}
   }
 }

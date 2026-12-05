@@ -1,22 +1,100 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tempshot — Offline AI Screenshot Vault & Cleaner</title>
+    <title>tempshot — Offline Android Screenshot Organizer &amp; Swipe Cleaner</title>
     <meta
       name="description"
-      content="Privacy-first, 100% offline Android screenshot organizer. Dual-engine ONNX + OCR sorting into 17 smart buckets, instant 64-bit dHash duplicate removal, and Tinder-style cleanup."
+      content="Organize, filter, and clean Android screenshots offline. Local AI image filtration sorts 39 categories, removes dHash duplicates, and lets you swipe left to delete like Tinder."
+    />
+    <meta
+      name="keywords"
+      content="screenshot organizer, screenshot cleaner, tinder swipe photo cleaner, local AI image filtration, auto delete screenshots, offline OCR screenshot search, duplicate screenshot remover, Android storage cleaner, tempshot"
+    />
+    <link rel="canonical" href="https://tempshot-io.netlify.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tempshot-io.netlify.app/" />
+    <meta
+      property="og:title"
+      content="tempshot — Offline Android Screenshot Organizer &amp; Swipe Cleaner"
+    />
+    <meta
+      property="og:description"
+      content="Local AI image filtration + Tinder-style swipe to delete. Sort 39 categories offline, search text inside images, and reclaim Android storage."
+    />
+    <meta property="og:image" content="https://tempshot-io.netlify.app/icon.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="tempshot — Offline Android Screenshot Organizer &amp; Swipe Cleaner"
+    />
+    <meta
+      name="twitter:description"
+      content="Local AI image filtration, offline OCR search, and Tinder-style swipe cleanup for Android screenshots."
     />
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "tempshot",
+        "operatingSystem": "Android",
+        "applicationCategory": "UtilitiesApplication",
+        "url": "https://tempshot-io.netlify.app/",
+        "author": {
+          "@type": "Person",
+          "name": "Abhijith",
+          "url": "https://abhijith-dev-io.web.app/"
+        },
+        "description": "Offline Android screenshot organizer and storage cleaner featuring local AI image filtration, on-device OCR search, 39 smart categories, duplicate screenshot removal, and Tinder-style swipe-to-delete.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does local AI image filtration work in tempshot?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "tempshot filters images locally in four stages: skipping DCIM camera photos via EXIF metadata, analyzing 256px UI layout ratios, extracting and validating OCR text against gibberish noise, and classifying captures into 39 categories using an on-device 79 KB quantized AI model."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the Tinder-style swipe delete option work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Swipe left to stamp TRASH and stage a screenshot in the Delete Queue, swipe right to stamp STORE and keep it, or swipe up to snooze for 7 days. An Undo button lets you restore your last swipe immediately before anything is sent to Android OS Trash."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does tempshot upload my screenshots or OCR text to the cloud?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Every scan, AI classification, and OCR search runs 100% offline on your Android device. No images, text, or personal receipts ever leave your phone."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
-  <body class="bg-[#0B0D0F] text-[#F5F6F8] antialiased selection:bg-[#0AD680] selection:text-[#0B0D0F]">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

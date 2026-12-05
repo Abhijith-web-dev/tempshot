@@ -22,6 +22,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reclaimedAsync = ref.watch(storageReclaimedProvider);
+    final breakdownAsync = ref.watch(storageBreakdownProvider);
     final expiredAsync = ref.watch(expiredScreenshotsProvider);
     final activeAsync = ref.watch(activeSummariesProvider);
     final selectedCategory = ref.watch(selectedCategoryFilterProvider);
@@ -30,6 +31,13 @@ class HomeScreen extends ConsumerWidget {
 
     final reclaimed =
         reclaimedAsync.valueOrNull ?? (totalBytes: 0, totalCount: 0);
+    final breakdown = breakdownAsync.valueOrNull ??
+        (
+          reclaimedBytes: reclaimed.totalBytes,
+          reclaimedCount: reclaimed.totalCount,
+          digestBytes: 0,
+          digestCount: 0,
+        );
     final expired = expiredAsync.valueOrNull ?? const <TrackedScreenshot>[];
     final trashQueueCount =
         ref.watch(trashQueueSummariesProvider).valueOrNull?.length ?? 0;
@@ -269,6 +277,7 @@ class HomeScreen extends ConsumerWidget {
                       reclaimedBytes: reclaimed.totalBytes,
                       sweptCount: reclaimed.totalCount,
                       expiredCount: expired.length,
+                      digestBytes: breakdown.digestBytes,
                       onReviewExpired: () {
                         Navigator.of(context).push(
                           MotionPageRoute<void>(

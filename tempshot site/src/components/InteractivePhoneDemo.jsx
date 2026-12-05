@@ -1,40 +1,64 @@
 import { useState, useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { Trash2, Clock, ShieldCheck, Layers, RotateCcw, Check } from 'lucide-react';
+import {
+  Trash2,
+  Clock,
+  ShieldCheck,
+  Layers,
+  RotateCcw,
+  Check,
+  Undo2,
+  HardDrive,
+} from 'lucide-react';
 import { INITIAL_SWIPE_CARDS, DUPLICATE_PAIR } from '../data/tempshotData';
+import { NotchedSeam, SegmentedBar } from './NotchedBento';
 
 gsap.registerPlugin(useGSAP);
 
 export default function InteractivePhoneDemo() {
-  const [mode, setMode] = useState('swipe'); // 'swipe' | 'dupes'
+  const [mode, setMode] = useState('swipe'); // 'swipe' | 'storage' | 'dupes'
   const [cards, setCards] = useState(INITIAL_SWIPE_CARDS);
-  const [queuedCount, setQueuedCount] = useState(0);
-  const [keptCount, setKeptCount] = useState(0);
+  const [history, setHistory] = useState([]);
+  const [activeStamp, setActiveStamp] = useState(null);
+  const [freedMb, setFreedMb] = useState(28.6);
+  const [keptMb, setKeptMb] = useState(14.2);
   const [dupesCleaned, setDupesCleaned] = useState(false);
 
   const phoneRef = useRef(null);
   const topCardRef = useRef(null);
+  const animatingRef = useRef(false);
 
   const { contextSafe } = useGSAP({ scope: phoneRef });
 
   const handleSwipe = contextSafe((direction) => {
-    if (!topCardRef.current || cards.length === 0) return;
+    if (!topCardRef.current || cards.length === 0 || animatingRef.current) return;
+    animatingRef.current = true;
+    const swiped = cards[0];
+    const mb = parseFloat(swiped.sizeMb) || 1.5;
+
+    setActiveStamp(
+      direction === 'left' ? 'TRASH' : direction === 'right' ? 'STORE' : '+7D'
+    );
+
     const xTarget = direction === 'left' ? -220 : direction === 'right' ? 220 : 0;
-    const yTarget = direction === 'up' ? -180 : 12;
-    const rot = direction === 'left' ? -14 : direction === 'right' ? 14 : 0;
+    const yTarget = direction === 'up' ? -170 : 12;
+    const rot = direction === 'left' ? -13 : direction === 'right' ? 13 : 0;
 
     gsap.to(topCardRef.current, {
       x: xTarget,
       y: yTarget,
       rotation: rot,
       opacity: 0,
-      duration: 0.28,
+      duration: 0.26,
       ease: 'power2.in',
       onComplete: () => {
         setCards((prev) => prev.slice(1));
-        if (direction === 'left') setQueuedCount((c) => c + 1);
-        if (direction === 'right') setKeptCount((c) => c + 1);
+        setHistory((prev) => [{ card: swiped, direction, mb }, ...prev]);
+        if (direction === 'left') setFreedMb((m) => +(m + mb).toFixed(1));
+        if (direction === 'right') setKeptMb((m) => +(m + mb).toFixed(1));
+        setActiveStamp(null);
+        animatingRef.current = false;
         if (topCardRef.current) {
           gsap.set(topCardRef.current, { x: 0, y: 0, rotation: 0, opacity: 1 });
         }
@@ -42,226 +66,295 @@ export default function InteractivePhoneDemo() {
     });
   });
 
+  const handleUndo = () => {
+    if (history.length === 0 || animatingRef.current) return;
+    const [last, ...rest] = history;
+    setHistory(rest);
+    setCards((prev) => [last.card, ...prev]);
+    if (last.direction === 'left') {
+      setFreedMb((m) => Math.max(0, +(m - last.mb).toFixed(1)));
+    } else if (last.direction === 'right') {
+      setKeptMb((m) => Math.max(0, +(m - last.mb).toFixed(1)));
+    }
+  };
+
   const resetDemo = () => {
     setCards(INITIAL_SWIPE_CARDS);
-    setQueuedCount(0);
-    setKeptCount(0);
+    setHistory([]);
+    setActiveStamp(null);
+    setFreedMb(28.6);
+    setKeptMb(14.2);
     setDupesCleaned(false);
   };
+
+  const freedPct = Math.min(
+    100,
+    Math.round((freedMb / Math.max(1, freedMb + keptMb)) * 100)
+  );
 
   return (
     <div
       ref={phoneRef}
-      className="relative mx-auto w-full max-w-[360px] rounded-[42px] border border-white/15 bg-[#121519] p-3.5 shadow-[0_30px_90px_rgba(0,0,0,0.65)]"
+      style={{ '--bg-frame': '#F4F2EC' }}
+      className="relative mx-auto w-full max-w-[366px] rounded-[42px] border-4 border-[#F4F2EC] bg-[#F4F2EC] p-2.5 text-[#F4F2EC] shadow-[0_28px_80px_rgba(0,0,0,0.35)]"
     >
-      {/* Hardware pill speaker */}
-      <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-white/15" />
+      {/* Top BRIK® Header Block */}
+      <div className="flex items-center justify-between rounded-[22px] bg-[#062124] px-4 py-3">
+        <span className="font-display text-sm font-bold tracking-tight">
+          tempshot®
+        </span>
+        <span className="font-mono-tech rounded-full bg-[#C7C3F4] px-2.5 py-0.5 text-[10px] font-bold text-[#062124]">
+          39 BUCKETS
+        </span>
+      </div>
 
-      <div className="rounded-[32px] border border-white/10 bg-[#0B0D0F] p-4">
-        {/* Top Mode Toggle */}
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex rounded-full border border-white/10 bg-[#15191E] p-1">
-            <button
-              type="button"
-              onClick={() => setMode('swipe')}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                mode === 'swipe'
-                  ? 'bg-[#F5F6F8] text-[#0B0D0F]'
-                  : 'text-[#939AA3] hover:text-white'
-              }`}
-            >
-              Swipe Deck
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('dupes')}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                mode === 'dupes'
-                  ? 'bg-[#0AD680] text-[#0B0D0F]'
-                  : 'text-[#939AA3] hover:text-white'
-              }`}
-            >
-              dHash Dupes
-            </button>
-          </div>
-          <span className="font-mono-tech rounded-full border border-red-400/25 bg-red-500/10 px-2.5 py-1 text-[11px] font-medium text-red-300">
-            Queue ({queuedCount})
+      <NotchedSeam />
+
+      {/* Segmented Storage Progress Block */}
+      <div className="rounded-[22px] bg-[#062124] px-4 py-3.5">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-medium text-[#93AEB2]">
+            Storage reclaimed
+          </p>
+          <span className="font-mono-tech text-[11px] font-semibold text-[#C7C3F4]">
+            {freedMb.toFixed(1)} MB freed
           </span>
         </div>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <span className="font-display text-3xl font-extrabold text-[#F4F2EC]">
+            {freedPct}%
+          </span>
+          <SegmentedBar percent={freedPct} segments={15} />
+        </div>
+      </div>
 
-        {mode === 'swipe' ? (
+      <NotchedSeam />
+
+      {/* Main Interactive Viewport Block */}
+      <div className="rounded-[26px] bg-[#062124] p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#93AEB2]">
+            {mode === 'swipe'
+              ? `${cards.length} pending in digest`
+              : mode === 'storage'
+                ? 'ZLib + Watermark Stats'
+                : '64-bit dHash Match'}
+          </span>
+          {mode === 'swipe' && history.length > 0 && (
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="inline-flex items-center gap-1 rounded-full bg-[#0B2C30] px-2.5 py-1 text-[10px] font-semibold text-[#C7C3F4] transition hover:bg-[#173D42]"
+            >
+              <Undo2 className="h-3 w-3" />
+              Undo
+            </button>
+          )}
+        </div>
+
+        {/* TAB 1: SWIPE DECK */}
+        {mode === 'swipe' && (
           <div>
-            <div className="mb-2 flex items-center justify-between text-[11px] text-[#939AA3]">
-              <span>{cards.length} pending</span>
-              <span>Stored: {keptCount}</span>
-            </div>
-
-            {/* Interactive Card Stack */}
-            <div className="relative h-[240px]">
+            <div className="relative h-[196px]">
               {cards.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#13171C] p-5 text-center">
-                  <Check className="mb-2 h-8 w-8 text-[#0AD680]" />
-                  <p className="font-display text-base font-bold text-white">
-                    Vault Sorted
-                  </p>
-                  <p className="mt-1 text-xs text-[#939AA3]">
-                    {queuedCount} queued for review • {keptCount} stored by path
+                <div className="flex h-full flex-col items-center justify-center rounded-[20px] border border-dashed border-[#173D42] bg-[#031618] p-4 text-center">
+                  <Check className="mb-1.5 h-7 w-7 text-[#C7C3F4]" />
+                  <p className="font-display text-sm font-bold">Digest Clear</p>
+                  <p className="mt-0.5 text-[11px] text-[#93AEB2]">
+                    {freedMb.toFixed(1)} MB reclaimed
                   </p>
                   <button
                     type="button"
                     onClick={resetDemo}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#C7C3F4] px-3.5 py-1.5 text-[11px] font-bold text-[#062124]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Replay Deck
+                    <RotateCcw className="h-3 w-3" />
+                    Replay
                   </button>
                 </div>
               ) : (
-                cards.slice(0, 2).reverse().map((card, revIdx, arr) => {
-                  const isTop = revIdx === arr.length - 1;
-                  return (
-                    <div
-                      key={card.id}
-                      ref={isTop ? topCardRef : null}
-                      className={`absolute inset-0 flex flex-col justify-between rounded-2xl border border-white/12 bg-[#161A20] p-4 shadow-xl ${
-                        isTop ? 'z-20' : 'z-10 translate-y-2 scale-[0.96] opacity-65'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                          style={{
-                            backgroundColor: `${card.color}24`,
-                            color: card.color,
-                          }}
-                        >
-                          {card.category}
-                        </span>
-                        <span className="font-mono-tech text-[11px] text-[#939AA3]">
-                          {card.sizeMb}
-                        </span>
-                      </div>
+                cards
+                  .slice(0, 2)
+                  .reverse()
+                  .map((card, revIdx, arr) => {
+                    const isTop = revIdx === arr.length - 1;
+                    return (
+                      <div
+                        key={card.id}
+                        ref={isTop ? topCardRef : null}
+                        className={`absolute inset-0 flex flex-col justify-between rounded-[20px] bg-[#FAF8F3] p-3.5 text-[#062124] shadow-lg ${
+                          isTop
+                            ? 'z-20'
+                            : 'z-10 translate-y-2 scale-[0.95] opacity-65'
+                        }`}
+                      >
+                        {isTop && activeStamp && (
+                          <span
+                            className={`pointer-events-none absolute top-3 right-3 z-30 rounded-lg border-2 px-2.5 py-0.5 font-mono-tech text-[11px] font-extrabold ${
+                              activeStamp === 'TRASH'
+                                ? '-rotate-12 border-red-600 bg-red-600/15 text-red-700'
+                                : activeStamp === 'STORE'
+                                  ? 'rotate-12 border-emerald-700 bg-emerald-600/15 text-emerald-800'
+                                  : 'border-amber-600 bg-amber-500/15 text-amber-800'
+                            }`}
+                          >
+                            {activeStamp}
+                          </span>
+                        )}
 
-                      <div className="my-3 rounded-xl border border-white/8 bg-[#0E1115] p-3">
-                        <p className="font-mono-tech text-[11px] uppercase tracking-wider text-[#0AD680]">
-                          OCR Extract
-                        </p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-[#E4E7EB]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[#062124] px-2.5 py-0.5 text-[10px] font-bold text-[#C7C3F4]">
+                            {card.category}
+                          </span>
+                          <span className="font-mono-tech text-[10px] font-semibold text-[#566B6E]">
+                            {card.sizeMb}
+                          </span>
+                        </div>
+
+                        <p className="rounded-xl bg-[#F4F2EC] p-2.5 text-xs font-medium leading-relaxed text-[#062124]">
                           {card.snippet}
                         </p>
-                      </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-[#939AA3]">
-                        <span>Reference only • 0 KB copy</span>
-                        <span className="rounded-md bg-white/5 px-2 py-0.5 text-white/80">
-                          {card.badge}
-                        </span>
+                        <div className="flex items-center justify-between text-[10px] text-[#566B6E]">
+                          <span>0 KB copy</span>
+                          <span className="font-mono-tech font-semibold text-[#062124]">
+                            {card.ttl}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })
               )}
             </div>
 
-            {/* Action Pills */}
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 disabled={cards.length === 0}
                 onClick={() => handleSwipe('left')}
-                className="flex flex-col items-center gap-1 rounded-2xl border border-red-500/25 bg-red-500/10 py-2.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/20 disabled:opacity-35"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#0B2C30] text-xs font-semibold text-red-300 transition hover:bg-[#173D42] disabled:opacity-35"
               >
-                <Trash2 className="h-4 w-4" />
-                Queue
+                <Trash2 className="h-3.5 w-3.5" />
+                Trash
               </button>
               <button
                 type="button"
                 disabled={cards.length === 0}
                 onClick={() => handleSwipe('up')}
-                className="flex flex-col items-center gap-1 rounded-2xl border border-amber-500/25 bg-amber-500/10 py-2.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-35"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#0B2C30] text-xs font-semibold text-amber-200 transition hover:bg-[#173D42] disabled:opacity-35"
               >
-                <Clock className="h-4 w-4" />
-                +7 Days
+                <Clock className="h-3.5 w-3.5" />
+                +7d
               </button>
               <button
                 type="button"
                 disabled={cards.length === 0}
                 onClick={() => handleSwipe('right')}
-                className="flex flex-col items-center gap-1 rounded-2xl border border-[#0AD680]/30 bg-[#0AD680]/15 py-2.5 text-xs font-semibold text-[#0AD680] transition hover:bg-[#0AD680]/25 disabled:opacity-35"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#C7C3F4] text-xs font-bold text-[#062124] transition hover:brightness-105 disabled:opacity-35"
               >
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Store
               </button>
             </div>
           </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Layers className="h-3.5 w-3.5 text-[#0AD680]" />
-                {dupesCleaned ? '0 extra copies left' : 'Exact + Near dHash Cluster'}
-              </span>
-              <span className="font-mono-tech text-[11px] text-[#0AD680]">
-                {dupesCleaned ? '4.5 MB freed' : '4.5 MB extra'}
-              </span>
-            </div>
+        )}
 
-            <div className="space-y-2">
-              {DUPLICATE_PAIR.filter((d) => !dupesCleaned || d.keep).map((item) => (
-                <div
-                  key={item.id}
-                  className={`flex items-center justify-between rounded-xl border p-2.5 ${
-                    item.keep
-                      ? 'border-[#0AD680]/40 bg-[#0AD680]/10'
-                      : 'border-red-400/30 bg-red-500/10'
-                  }`}
-                >
-                  <div className="min-w-0 pr-2">
-                    <span
-                      className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                        item.keep
-                          ? 'bg-[#0AD680] text-[#0B0D0F]'
-                          : 'bg-red-500 text-white'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-                    <p className="mt-1 truncate text-xs font-medium text-white">
-                      {item.name}
-                    </p>
-                    <p className="font-mono-tech text-[10px] text-[#939AA3]">
-                      dHash: {item.hash}
-                    </p>
-                  </div>
-                  <span className="font-mono-tech shrink-0 text-xs font-semibold text-white/80">
-                    {item.sizeMb}
-                  </span>
-                </div>
-              ))}
+        {/* TAB 2: STORAGE BREAKDOWN */}
+        {mode === 'storage' && (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-[#0B2C30] p-3">
+                <p className="text-[10px] text-[#93AEB2]">Digest Active</p>
+                <p className="font-display mt-1 text-xl font-bold">
+                  {keptMb.toFixed(1)} MB
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#0B2C30] p-3">
+                <p className="text-[10px] text-[#93AEB2]">Scan Speed</p>
+                <p className="font-display mt-1 text-xl font-bold text-[#C7C3F4]">
+                  25+ /s
+                </p>
+              </div>
             </div>
-
-            {!dupesCleaned ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setDupesCleaned(true);
-                  setQueuedCount((c) => c + 2);
-                }}
-                className="w-full rounded-full bg-red-500 py-2.5 text-xs font-bold text-white transition hover:bg-red-400"
-              >
-                Delete 2 Extra Copies (4.5 MB)
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setDupesCleaned(false)}
-                className="w-full rounded-full border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
-              >
-                Reset Duplicate Demo
-              </button>
-            )}
+            <div className="rounded-2xl bg-[#031618] p-3 text-xs leading-relaxed text-[#93AEB2]">
+              <span className="font-semibold text-[#F4F2EC]">
+                ZLib Level-9 OCR
+              </span>{' '}
+              shrinks stored text ~74%, while delta{' '}
+              <span className="font-mono-tech text-[#C7C3F4]">DateTimeCond</span>{' '}
+              skips previously scanned screenshots.
+            </div>
           </div>
         )}
+
+        {/* TAB 3: DHASH DUPLICATES */}
+        {mode === 'dupes' && (
+          <div className="space-y-2.5">
+            {DUPLICATE_PAIR.map((item) => {
+              const queued = dupesCleaned && !item.keep;
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-2xl p-3 transition ${
+                    queued ? 'bg-[#031618] opacity-45' : 'bg-[#0B2C30]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-mono-tech font-bold text-[#C7C3F4]">
+                      {queued ? 'QUEUED' : item.label}
+                    </span>
+                    <span className="font-mono-tech text-[#93AEB2]">
+                      {item.sizeMb}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs font-medium">{item.name}</p>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                if (!dupesCleaned) {
+                  setDupesCleaned(true);
+                  setFreedMb((m) => +(m + 2.1).toFixed(1));
+                } else {
+                  setDupesCleaned(false);
+                  setFreedMb((m) => Math.max(0, +(m - 2.1).toFixed(1)));
+                }
+              }}
+              className="min-h-[44px] w-full rounded-2xl bg-[#C7C3F4] text-xs font-bold text-[#062124] transition hover:brightness-105"
+            >
+              {dupesCleaned ? 'Restore Duplicate' : 'Clean Duplicate • +2.1 MB'}
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Floating Pill Navbar */}
+        <div className="mt-3.5 flex items-center justify-around rounded-full bg-[#031618] p-1">
+          {[
+            { id: 'swipe', label: 'Swipe', icon: ShieldCheck },
+            { id: 'storage', label: 'Storage', icon: HardDrive },
+            { id: 'dupes', label: 'Dupes', icon: Layers },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={`flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[11px] font-semibold transition ${
+                  active
+                    ? 'bg-[#C7C3F4] text-[#062124]'
+                    : 'text-[#93AEB2] hover:text-[#F4F2EC]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

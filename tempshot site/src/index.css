@@ -1,40 +1,105 @@
 @import "tailwindcss";
 
-:root {
-  --bg-canvas: #0b0d0f;
-  --bg-elevated: #13161a;
-  --bg-card: #181c21;
-  --ink-primary: #f5f6f8;
-  --ink-muted: #939aa3;
-  --accent-emerald: #0ad680;
-  --border-hairline: rgba(255, 255, 255, 0.09);
+:root,
+[data-theme="light"] {
+  --bg-page: #f4f2ec;
+  --bg-frame: #f4f2ec;
+  --bg-block: #062124;
+  --bg-block-alt: #0b2c30;
+  --bg-card-contrast: #faf8f3;
+  --ink-on-page: #062124;
+  --ink-muted-on-page: #566b6e;
+  --ink-on-block: #f4f2ec;
+  --ink-muted-on-block: #93aeb2;
+  --accent-lavender: #c7c3f4;
+  --accent-ink: #062124;
+  --border-subtle: #dcd8ce;
+  --border-block: #173d42;
+  --grid-line: rgba(6, 33, 36, 0.055);
+}
+
+[data-theme="dark"] {
+  --bg-page: #031618;
+  --bg-frame: #031618;
+  --bg-block: #062124;
+  --bg-block-alt: #0b2c30;
+  --bg-card-contrast: #f4f2ec;
+  --ink-on-page: #f4f2ec;
+  --ink-muted-on-page: #93aeb2;
+  --ink-on-block: #f4f2ec;
+  --ink-muted-on-block: #93aeb2;
+  --accent-lavender: #c7c3f4;
+  --accent-ink: #062124;
+  --border-subtle: #173d42;
+  --border-block: #173d42;
+  --grid-line: rgba(199, 195, 244, 0.045);
 }
 
 html,
 body {
   scroll-behavior: smooth;
   overflow-x: clip;
-  background-color: var(--bg-canvas);
-  color: var(--ink-primary);
+  background-color: var(--bg-page);
+  color: var(--ink-on-page);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
 .font-display {
-  font-family: "Syne", system-ui, sans-serif;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  letter-spacing: -0.035em;
 }
 
 .font-mono-tech {
   font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
 }
 
-.aperture-grid {
+.brik-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 52px 52px;
 }
 
-.film-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0);
-  background-size: 24px 24px;
+/* Signature BRIK® circular side-notch cutouts */
+.brik-notch-seam {
+  position: relative;
+  height: 6px;
+  background: transparent;
+}
+
+.brik-notch-seam::before,
+.brik-notch-seam::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: var(--bg-frame);
+  transform: translateY(-50%);
+  z-index: 10;
+  transition: background-color 0.35s ease;
+}
+
+.brik-notch-seam::before {
+  left: -7px;
+}
+
+.brik-notch-seam::after {
+  right: -7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

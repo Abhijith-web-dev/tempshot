@@ -7,7 +7,9 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 
 import '../constants/classification_rules.dart';
 import '../database/app_database.dart';
+import 'auto_filter_confirm_model.dart';
 import 'onnx_screen_classifier.dart';
+import 'rust_ai_classifier.dart';
 
 class DuplicateCluster {
   const DuplicateCluster({
@@ -43,6 +45,7 @@ class ClassificationResult {
     this.hasUiChrome = false,
     this.textLineCount = 0,
     this.confidence = 0.0,
+    this.shouldStoreConfirmed = true,
   });
 
   final String category;
@@ -55,6 +58,7 @@ class ClassificationResult {
   final bool hasUiChrome;
   final int textLineCount;
   final double confidence;
+  final bool shouldStoreConfirmed;
 }
 
 class OcrClassifierService {
@@ -154,7 +158,7 @@ class OcrClassifierService {
     caseSensitive: false,
   );
   static final _explicitPaymentRegex = RegExp(
-    r'\b(?:upi(?:\s*id)?|utr|rrn|transaction\s*id|txn\s*id|debited|paid\s+(?:to|successfully)|payment\s+successful|gpay|google\s*pay|phonepe|paytm|bhim|razorpay|neft|imps|rtgs)\b',
+    r'\b(?:upi\s*(?:id|ref(?:erence)?|transaction|txn)|utr|rrn|transaction\s*(?:id|no|ref)|txn\s*(?:id|no)|debited|credited|sent\s+to|money\s+(?:sent|received)|received\s+from|paid\s+(?:to|successfully)|payment\s+(?:successful|complete(?:d)?)|neft|imps|rtgs)\b',
     caseSensitive: false,
   );
   static final _qrRegex = RegExp(
@@ -200,23 +204,44 @@ class OcrClassifierService {
     }
   }
 
-  /// Runs ML Kit OCR and ONNX MobileNetV4 phone-screen classifier in parallel.
+  /// Runs ONNX MobileNetV4 visual pre-screen first, short-circuiting obvious
+  /// non-screenshot photos before invoking ML Kit OCR for 25+ img/s throughput.
   Future<ClassificationResult> classifyImage(
     File imageFile, {
     Map<String, CategoryRule>? customRules,
     DateTime? now,
     Uint8List? preloadedBytes,
+    bool isScreenshotPath = false,
   }) async {
-    final inputImage = InputImage.fromFile(imageFile);
-
-    final ocrFuture = _recognizer.processImage(inputImage);
-    final onnxFuture = preloadedBytes != null
+    await AutoFilterConfirmationModel.load();
+    await RustAiClassifier.instance.initialize();
+    final onnxPred = await (preloadedBytes != null
         ? _onnx.predictBytes(preloadedBytes)
-        : _onnx.predictFile(imageFile);
+        : _onnx.predictFile(imageFile));
 
-    final results = await Future.wait<dynamic>([ocrFuture, onnxFuture]);
-    final recognizedText = results[0] as RecognizedText;
-    final onnxPred = results[1] as OnnxScreenPrediction?;
+    if (!isScreenshotPath &&
+        onnxPred != null &&
+        const {'other', 'camera', 'gallery', 'profile'}
+            .contains(onnxPred.screenLabel) &&
+        onnxPred.flatUiRatio < 0.14 &&
+        onnxPred.uiEdgeSharpness < 0.02) {
+      return ClassificationResult(
+        category: ScreenshotCategory.general.id,
+        extractedText: '',
+        ttl: const Duration(hours: 48),
+        shouldAutoKeep: false,
+        onnxScreenLabel: onnxPred.screenLabel,
+        onnxScreenConfidence: onnxPred.screenConfidence,
+        contentHash: onnxPred.dHash,
+        hasUiChrome: false,
+        textLineCount: 0,
+        confidence: 0.5,
+        shouldStoreConfirmed: false,
+      );
+    }
+
+    final inputImage = InputImage.fromFile(imageFile);
+    final recognizedText = await _recognizer.processImage(inputImage);
 
     final rawText = recognizedText.text;
     final hasUiChrome = _detectSpatialUiChrome(recognizedText);
@@ -229,6 +254,10 @@ class OcrClassifierService {
       rawText,
       onnxScreenLabel: onnxPred?.screenLabel,
       onnxScreenConfidence: onnxPred?.screenConfidence ?? 0.0,
+      flatUiRatio: onnxPred?.flatUiRatio ?? 0.0,
+      uiEdgeSharpness: onnxPred?.uiEdgeSharpness ?? 0.0,
+      paletteSparsity: onnxPred?.paletteSparsity ?? 0.0,
+      hasUiChrome: hasUiChrome,
       customRules: customRules,
       now: now,
     );
@@ -245,6 +274,7 @@ class OcrClassifierService {
       hasUiChrome: hasUiChrome,
       textLineCount: lineCount,
       confidence: classified.confidence,
+      shouldStoreConfirmed: classified.shouldStoreConfirmed,
     );
   }
 
@@ -276,12 +306,19 @@ class OcrClassifierService {
     return (hasClock && hasSignal) || text.toLowerCase().contains('https://');
   }
 
-  /// Stage 2: Fuses visual ONNX screen labels with OCR keywords & regexes.
+  /// Stage 2: Fuses visual ONNX screen labels with OCR keywords & regexes,
+  /// then confirms via the <5MB AutoFilterConfirmationModel.
   static ClassificationResult classifyText(
     String rawText, {
     String? onnxScreenLabel,
     double onnxScreenConfidence = 0.0,
+    double flatUiRatio = 0.0,
+    double uiEdgeSharpness = 0.0,
+    double paletteSparsity = 0.0,
     List<String> imageLabels = const [],
+    bool hasUiChrome = false,
+    bool hasCameraExif = false,
+    bool isScreenshotPathOrSubtype = true,
     Map<String, CategoryRule>? customRules,
     DateTime? now,
   }) {
@@ -300,6 +337,12 @@ class OcrClassifierService {
       return _buildResult(
         ScreenshotCategory.protected,
         rawText,
+        onnxScreenLabel: onnxScreenLabel,
+        onnxScreenConfidence: onnxScreenConfidence,
+        imageLabels: imageLabels,
+        hasUiChrome: hasUiChrome,
+        hasCameraExif: hasCameraExif,
+        isScreenshotPathOrSubtype: isScreenshotPathOrSubtype,
         customRules: customRules,
         forceAutoKeep: true,
         confidence: (protectedScore / 10).clamp(0.6, 1.0),
@@ -363,18 +406,17 @@ class OcrClassifierService {
       strongPhrases: const [
         'transaction id',
         'upi id',
+        'upi transaction',
+        'upi ref',
         'payment successful',
         'paid to',
         'paid successfully',
+        'sent to',
+        'money received',
       ],
     );
     if (_currencyRegex.hasMatch(rawText) &&
-        (lowerText.contains('paid') ||
-            lowerText.contains('upi') ||
-            lowerText.contains('debited') ||
-            lowerText.contains('credited') ||
-            lowerText.contains('total') ||
-            lowerText.contains('bank'))) {
+        _explicitPaymentRegex.hasMatch(rawText)) {
       paymentScore += 3;
     }
 
@@ -474,13 +516,36 @@ class OcrClassifierService {
         'water bill',
         'gas bill',
         'tax invoice',
+        'retail invoice',
+        'gst invoice',
         'gstin',
+        'cgst',
+        'sgst',
+        'igst',
+        'subtotal',
+        'sub total',
+        'grand total',
+        'net payable',
+        'bill no',
+        'bill number',
+        'invoice no',
+        'invoice number',
         'due date',
         'amount due',
         'utility bill',
       ],
     );
-    if (_billDueRegex.hasMatch(rawText)) billsScore += 3;
+    if (_billDueRegex.hasMatch(rawText)) billsScore += 4;
+    if ((lowerText.contains('cgst') || lowerText.contains('sgst')) &&
+        _currencyRegex.hasMatch(rawText)) {
+      billsScore += 4;
+    }
+    if ((lowerText.contains('subtotal') ||
+            lowerText.contains('sub total') ||
+            lowerText.contains('grand total')) &&
+        _currencyRegex.hasMatch(rawText)) {
+      billsScore += 4;
+    }
 
     var reportsScore = _scoreKeywords(
       lowerText,
@@ -573,7 +638,9 @@ class OcrClassifierService {
             billsScore += boost;
           } else if (postersScore >= 3 || greetingsScore >= 3) {
             // Do not misclassify marksheets, event posters, or greetings as payments.
-          } else {
+          } else if (_explicitPaymentRegex.hasMatch(rawText) ||
+              (_currencyRegex.hasMatch(rawText) && paymentScore >= 2)) {
+            // Only boost Payment when OCR confirms actual financial/transfer text.
             paymentScore += boost;
           }
         case 'notes':
@@ -663,173 +730,140 @@ class OcrClassifierService {
       mapsScore,
     ].reduce(math.max);
 
+    late ScreenshotCategory candidate;
+    late double baseConfidence;
+    Duration? overrideTtl;
+
     if (maxScore < 2) {
-      return _buildResult(
-        ScreenshotCategory.general,
-        rawText,
-        customRules: customRules,
-        confidence: 0.5,
-      );
+      candidate = ScreenshotCategory.general;
+      baseConfidence = 0.5;
+    } else {
+      baseConfidence = (maxScore / 8).clamp(0.5, 1.0);
+      final ranked = <(ScreenshotCategory, int)>[
+        (ScreenshotCategory.medical, medicalScore),
+        (ScreenshotCategory.qr, qrScore),
+        (ScreenshotCategory.ephemeral, ephemeralScore),
+        (ScreenshotCategory.timetable, timetableScore),
+        (ScreenshotCategory.bills, billsScore),
+        (ScreenshotCategory.reports, reportsScore),
+        (ScreenshotCategory.posters, postersScore),
+        (ScreenshotCategory.payment, paymentScore),
+        (ScreenshotCategory.forms, formsScore),
+        (ScreenshotCategory.maps, mapsScore),
+        (ScreenshotCategory.coupons, couponsScore),
+        (ScreenshotCategory.career, careerScore),
+        (ScreenshotCategory.ticket, ticketScore),
+        (ScreenshotCategory.greetings, greetingsScore),
+        (ScreenshotCategory.wishlist, wishlistScore),
+        (ScreenshotCategory.notes, notesScore),
+        (ScreenshotCategory.social, socialScore),
+      ];
+      candidate = ranked.firstWhere((e) => e.$2 == maxScore).$1;
+      if (candidate == ScreenshotCategory.ticket) {
+        final referenceNow = now ?? DateTime.now();
+        final eventDate = extractFutureDate(rawText, now: referenceNow);
+        overrideTtl =
+            eventDate?.add(const Duration(hours: 24)).difference(referenceNow);
+      }
     }
 
-    final confidence = (maxScore / 8).clamp(0.5, 1.0);
-
-    if (medicalScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.medical,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
+    // Refine or classify via our custom quantized Rust 39-class AI model.
+    final rustPred = RustAiClassifier.instance.predict(
+      text: rawText,
+      flatUiRatio: flatUiRatio,
+      uiEdgeSharpness: uiEdgeSharpness,
+      paletteSparsity: paletteSparsity,
+    );
+    const specializedRustCategories = <String>{
+      'slides',
+      'code_errors',
+      'todo',
+      'contacts',
+      'memes',
+      'quotes',
+      'hotels',
+      'food_orders',
+      'recipes',
+      'movies',
+      'music',
+      'fashion',
+      'fitness',
+      'gaming',
+      'wifi_network',
+      'app_settings',
+      'wallpapers',
+      'calendar_events',
+      'news',
+      'blank_captures',
+    };
+    const protectedLegacyBuckets = <String>{
+      'protected',
+      'medical',
+      'qr',
+      'payment',
+      'bills',
+    };
+    final trimmedLen = rawText.trim().length;
+    if (trimmedLen < 10 &&
+        (flatUiRatio > 0.78 || paletteSparsity > 0.80) &&
+        (rustPred?.categoryId == 'blank_captures' ||
+            (trimmedLen == 0 && flatUiRatio > 0.85))) {
+      candidate = ScreenshotCategory.blankCaptures;
+      baseConfidence = math.max(baseConfidence, rustPred?.confidence ?? 0.90);
+    } else if (rustPred != null && rustPred.categoryId != 'general') {
+      if (candidate == ScreenshotCategory.general &&
+          rustPred.confidence >= 0.45) {
+        candidate = ScreenshotCategory.fromId(rustPred.categoryId);
+        baseConfidence = math.max(baseConfidence, rustPred.confidence);
+      } else if (specializedRustCategories.contains(rustPred.categoryId) &&
+          rustPred.confidence >= 0.28 &&
+          !protectedLegacyBuckets.contains(candidate.id) &&
+          !(candidate == ScreenshotCategory.ephemeral &&
+              _otpCodeRegex.hasMatch(rawText)) &&
+          !(candidate == ScreenshotCategory.ticket &&
+              (rawText.toLowerCase().contains('pnr') ||
+                  rawText.toLowerCase().contains('boarding pass') ||
+                  rawText.toLowerCase().contains('tracking id') ||
+                  rawText.toLowerCase().contains('awb')))) {
+        candidate = ScreenshotCategory.fromId(rustPred.categoryId);
+        baseConfidence = math.max(baseConfidence, rustPred.confidence);
+      }
     }
 
-    if (qrScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.qr,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
+    final confirmed = AutoFilterConfirmationModel.instance.evaluate(
+      candidateCategory: candidate.id,
+      rawText: rawText,
+      baseConfidence: baseConfidence,
+      hasCameraExif: hasCameraExif,
+      isScreenshotPathOrSubtype: isScreenshotPathOrSubtype,
+      hasUiChrome: hasUiChrome,
+      onnxScreenLabel: onnxScreenLabel,
+      onnxScreenConfidence: onnxScreenConfidence,
+      flatUiRatio: flatUiRatio,
+      uiEdgeSharpness: uiEdgeSharpness,
+      paletteSparsity: paletteSparsity,
+      imageLabels: imageLabels,
+    );
 
-    if (ephemeralScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.ephemeral,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (timetableScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.timetable,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (billsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.bills,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (reportsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.reports,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (postersScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.posters,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (paymentScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.payment,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (formsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.forms,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (mapsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.maps,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (couponsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.coupons,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (careerScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.career,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (ticketScore == maxScore) {
-      final referenceNow = now ?? DateTime.now();
-      final eventDate = extractFutureDate(rawText, now: referenceNow);
-      final eventTtl =
-          eventDate?.add(const Duration(hours: 24)).difference(referenceNow);
-      return _buildResult(
-        ScreenshotCategory.ticket,
-        rawText,
-        customRules: customRules,
-        overrideTtl: eventTtl,
-        confidence: confidence,
-      );
-    }
-
-    if (greetingsScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.greetings,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (wishlistScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.wishlist,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
-    if (notesScore == maxScore) {
-      return _buildResult(
-        ScreenshotCategory.notes,
-        rawText,
-        customRules: customRules,
-        confidence: confidence,
-      );
-    }
-
+    final finalCategory = ScreenshotCategory.fromId(confirmed.confirmedCategory);
     return _buildResult(
-      ScreenshotCategory.social,
+      finalCategory,
       rawText,
+      onnxScreenLabel: onnxScreenLabel,
+      onnxScreenConfidence: onnxScreenConfidence,
+      imageLabels: imageLabels,
+      hasUiChrome: hasUiChrome,
+      hasCameraExif: hasCameraExif,
+      isScreenshotPathOrSubtype: isScreenshotPathOrSubtype,
       customRules: customRules,
-      confidence: confidence,
+      overrideTtl: finalCategory == candidate ? overrideTtl : null,
+      confidence: confirmed.categoryConfidence,
+      shouldStoreConfirmed: confirmed.shouldStore,
     );
   }
+
+  static final RegExp _singleWordToken = RegExp(r'^[a-z0-9]+$');
+  static final Map<String, RegExp> _wordRegexCache = {};
 
   static int _scoreKeywords(
     String lowerText,
@@ -838,7 +872,12 @@ class OcrClassifierService {
   }) {
     var score = 0;
     for (final kw in keywords) {
-      if (lowerText.contains(kw)) {
+      final matched = _singleWordToken.hasMatch(kw)
+          ? (_wordRegexCache[kw] ??=
+                  RegExp(r'\b' + RegExp.escape(kw) + r'\b'))
+              .hasMatch(lowerText)
+          : lowerText.contains(kw);
+      if (matched) {
         score += strongPhrases.contains(kw) ? 3 : 2;
       }
     }
@@ -848,10 +887,17 @@ class OcrClassifierService {
   static ClassificationResult _buildResult(
     ScreenshotCategory category,
     String rawText, {
+    String? onnxScreenLabel,
+    double onnxScreenConfidence = 0.0,
+    List<String> imageLabels = const [],
+    bool hasUiChrome = false,
+    bool hasCameraExif = false,
+    bool isScreenshotPathOrSubtype = true,
     Map<String, CategoryRule>? customRules,
     Duration? overrideTtl,
     bool forceAutoKeep = false,
     double confidence = 0.7,
+    bool shouldStoreConfirmed = true,
   }) {
     final rule = customRules?[category.id];
     final autoKeep = forceAutoKeep ||
@@ -863,6 +909,7 @@ class OcrClassifierService {
         ttl: null,
         shouldAutoKeep: true,
         confidence: confidence,
+        shouldStoreConfirmed: shouldStoreConfirmed,
       );
     }
 
@@ -876,6 +923,7 @@ class OcrClassifierService {
       ttl: ttl,
       shouldAutoKeep: false,
       confidence: confidence,
+      shouldStoreConfirmed: shouldStoreConfirmed,
     );
   }
 

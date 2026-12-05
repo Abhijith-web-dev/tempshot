@@ -1,0 +1,12 @@
+# tempshot
+
+> Offline Android screenshot organizer, local AI image filter, and Tinder-style swipe cleaner.
+
+URL: https://tempshot-io.netlify.app
+Developer: Abhijith (https://abhijith-dev-io.web.app/)
+
+## Core Capabilities
+- Local AI Image Filtration: EXIF camera screening, 256px UI vision analysis, OCR gibberish rejection, and a 79 KB quantized classifier sorting 39 practical screenshot categories offline.
+- Tinder-Style Swipe Cleaner: Swipe left to stage TRASH in the Delete Queue, swipe right to STORE, swipe up to snooze +7 days, with instant 1-tap Undo before Android OS Trash.
+- Incremental Watermark Scan: Scans only newly captured screenshots at 25+ images per second and continues in the background when minimized.
+- ZLib Level-9 OCR Search & 64-bit dHash: Compresses extracted text locally and clusters exact or near-identical duplicate screenshots.

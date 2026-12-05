@@ -22,6 +22,21 @@ class ScreenshotThumbnail extends StatelessWidget {
   final int thumbSize;
   final BoxFit fit;
 
+  /// Pre-warms the Flutter ImageCache for upcoming swipe cards so swiping stays 60fps.
+  static Future<void> prewarm(
+    BuildContext context,
+    String assetId, {
+    int thumbSize = 720,
+  }) {
+    final decodeTarget = thumbSize.clamp(120, 900);
+    final provider = ResizeImage(
+      AssetThumbnailProvider(assetId: assetId, thumbSize: decodeTarget),
+      width: decodeTarget,
+      policy: ResizeImagePolicy.fit,
+    );
+    return precacheImage(provider, context).catchError((_) {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final placeholder = Container(

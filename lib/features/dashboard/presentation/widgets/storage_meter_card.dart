@@ -15,12 +15,14 @@ class StorageMeterCard extends StatelessWidget {
     required this.sweptCount,
     required this.expiredCount,
     required this.onReviewExpired,
+    this.digestBytes = 0,
     this.onBatchSweep,
   });
 
   final int reclaimedBytes;
   final int sweptCount;
   final int expiredCount;
+  final int digestBytes;
   final VoidCallback onReviewExpired;
   final VoidCallback? onBatchSweep;
 
@@ -29,13 +31,14 @@ class StorageMeterCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final mbText = _formatBytes(reclaimedBytes);
+    final digestMbText = _formatBytes(digestBytes);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    // Express cleanup momentum cleanly on the 15-bar segmented meter.
-    final totalHandled = sweptCount + expiredCount;
-    final meterProgress = totalHandled == 0
-        ? (reclaimedBytes > 0 ? 0.78 : 0.16)
-        : (sweptCount / totalHandled).clamp(0.14, 1.0);
+    // Express exact MB proportion freed vs pending Swipe Digest MB on the 14-bar meter.
+    final totalPoolBytes = reclaimedBytes + digestBytes;
+    final meterProgress = totalPoolBytes <= 0
+        ? 0.0
+        : (reclaimedBytes / totalPoolBytes).clamp(0.0, 1.0);
 
     return RepaintBoundary(
       child: Column(
@@ -63,11 +66,14 @@ class StorageMeterCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$sweptCount screenshots swept cleanly on device',
+                            '$mbText freed ($sweptCount swept) • $digestMbText in digest',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: AppTheme.warmBone.withValues(alpha: 0.66),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -165,7 +171,9 @@ class StorageMeterCard extends StatelessWidget {
                         ),
                         child: Text(
                           expiredCount > 0
-                              ? '$expiredCount EXPIRED READY'
+                              ? (digestBytes > 0
+                                  ? '$digestMbText • $expiredCount EXPIRED'
+                                  : '$expiredCount EXPIRED READY')
                               : 'ALL CAUGHT UP',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

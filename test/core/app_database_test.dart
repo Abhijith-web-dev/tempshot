@@ -18,7 +18,7 @@ void main() {
   test('seeds default category rules on creation', () async {
     final rules = await db.getCategoryRulesMap();
     expect(rules.length, ScreenshotCategory.values.length);
-    expect(rules.length, 19);
+    expect(rules.length, 39);
     expect(rules['ephemeral']?.defaultTtlHours, 12);
     expect(rules['qr']?.defaultTtlHours, 24 * 3);
     expect(rules['timetable']?.defaultTtlHours, 24 * 30);
@@ -165,5 +165,45 @@ void main() {
     await db.queueForTrash(['h2']);
     final queued = await db.watchTrashQueueSummaries().first;
     expect(queued.map((e) => e.assetId), ['h2']);
+  });
+
+  test('compacts duplicate OCR text into level-9 zlib and computes MB breakdown',
+      () async {
+    const raw =
+        'Invoice No INV-991\n\n\nSubtotal ₹500\nCGST ₹25\nSGST ₹25\nInvoice No INV-991   repeated   text';
+    final compressed = AppDatabase.compressOcrText(raw);
+    final compactTokens = AppDatabase.buildCompactSearchIndex(raw);
+    expect(compressed, isNotNull);
+    expect(compactTokens.length, lessThanOrEqualTo(280));
+    expect(compactTokens.contains('inv-991'), isTrue);
+
+    final now = DateTime.now();
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'mb_freed',
+        category: ScreenshotCategory.bills.id,
+        fileSizeBytes: const Value(10 * 1024 * 1024),
+        capturedAt: now,
+        status: const Value(ScreenshotStatus.trashed),
+      ),
+    );
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'mb_digest',
+        category: ScreenshotCategory.ephemeral.id,
+        fileSizeBytes: const Value(5 * 1024 * 1024),
+        capturedAt: now.subtract(const Duration(days: 2)),
+        expiresAt: Value(now.subtract(const Duration(hours: 1))),
+        status: const Value(ScreenshotStatus.pending),
+      ),
+    );
+    await db.markIgnoredAssets([(id: 'ignored_cam', capturedAt: now)]);
+
+    final breakdown = await db.watchStorageBreakdown().first;
+    expect(breakdown.reclaimedBytes, 10 * 1024 * 1024);
+    expect(breakdown.reclaimedCount, 1);
+    expect(breakdown.digestBytes, 5 * 1024 * 1024);
+    expect(breakdown.digestCount, 1);
+    expect((await db.getAllTrackedIds()).contains('ignored_cam'), isTrue);
   });
 }

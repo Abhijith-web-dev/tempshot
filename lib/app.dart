@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import 'core/services/background_worker_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/motion_kit.dart';
 import 'features/categories/presentation/category_split_screen.dart';
@@ -9,6 +10,7 @@ import 'features/dashboard/presentation/home_screen.dart';
 import 'features/dashboard/providers/screenshot_list_provider.dart';
 import 'features/search/presentation/ocr_search_screen.dart';
 import 'features/settings/presentation/ttl_rules_screen.dart';
+import 'features/settings/presentation/widgets/update_banner_card.dart';
 import 'features/settings/providers/app_update_provider.dart';
 import 'features/swipe_cleaner/presentation/tinder_swipe_screen.dart';
 import 'features/swipe_cleaner/presentation/trash_review_screen.dart';
@@ -37,7 +39,8 @@ class _MainShell extends ConsumerStatefulWidget {
   ConsumerState<_MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<_MainShell> {
+class _MainShellState extends ConsumerState<_MainShell>
+    with WidgetsBindingObserver {
   static const _screens = [
     HomeScreen(key: ValueKey('tab_home')),
     TinderSwipeScreen(key: ValueKey('tab_swipe')),
@@ -50,6 +53,7 @@ class _MainShellState extends ConsumerState<_MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       ref.read(scanControllerProvider.notifier).runInitialScanIfNeeded();
       ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
@@ -57,7 +61,34 @@ class _MainShellState extends ConsumerState<_MainShell> {
   }
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
+    } else if (state == AppLifecycleState.paused) {
+      if (ref.read(scanControllerProvider.notifier).isScanning) {
+        BackgroundWorkerService.enqueueImmediateScan();
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<AppUpdateState>(appUpdateProvider, (prev, next) {
+      if (next.showPopupModal && !(prev?.showPopupModal ?? false) && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            showSystemUpdateModal(context, ref);
+          }
+        });
+      }
+    });
     final index = ref.watch(activeTabIndexProvider);
     final queueCount =
         ref.watch(trashQueueSummariesProvider).valueOrNull?.length ?? 0;

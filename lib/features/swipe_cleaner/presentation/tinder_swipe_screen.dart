@@ -29,33 +29,67 @@ class TinderSwipeScreen extends ConsumerStatefulWidget {
 class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
   final CardSwiperController _controller = CardSwiperController();
   List<ScreenshotSummary> _deckItems = const [];
-  Set<String> _deckIds = const {};
   final Set<String> _swipedIds = {};
+  final List<({String assetId, String prevStatus, DateTime? prevExpiresAt})>
+      _undoStack = [];
   bool _deckExpiredOnly = false;
   int _deckEpoch = 0;
+  int _topCardIndex = 0;
 
   void _syncDeck(List<ScreenshotSummary> liveItems, bool expiredOnly) {
     if (liveItems.isEmpty) {
-      _deckItems = const [];
-      _deckIds = const {};
-      _swipedIds.clear();
+      if (_deckItems.isNotEmpty) {
+        _deckItems = const [];
+        _topCardIndex = 0;
+      }
       _deckExpiredOnly = expiredOnly;
       return;
     }
 
-    final liveIds = liveItems.map((e) => e.assetId).toSet();
-    final hasNewOrRestored = liveIds.any(
-      (id) => !_deckIds.contains(id) || _swipedIds.contains(id),
+    // Only rebuild the active CardSwiper deck when empty, filter mode changes,
+    // deck finished, or a previously swiped item was restored externally.
+    // Never rebuild when `limit: 40` merely appends a tail item mid-swipe!
+    final restoredSwipedItem = liveItems.any(
+      (item) => _swipedIds.contains(item.assetId),
     );
     if (_deckItems.isEmpty ||
         _deckExpiredOnly != expiredOnly ||
-        hasNewOrRestored) {
+        _topCardIndex >= _deckItems.length ||
+        restoredSwipedItem) {
       _deckItems = List<ScreenshotSummary>.of(liveItems);
-      _deckIds = _deckItems.map((e) => e.assetId).toSet();
       _swipedIds.clear();
+      _undoStack.clear();
       _deckExpiredOnly = expiredOnly;
+      _topCardIndex = 0;
       _deckEpoch++;
     }
+  }
+
+  void _prewarmAhead(int startIndex) {
+    if (!mounted) return;
+    for (var offset = 1; offset <= 2; offset++) {
+      final idx = startIndex + offset;
+      if (idx >= 0 && idx < _deckItems.length) {
+        ScreenshotThumbnail.prewarm(context, _deckItems[idx].assetId);
+      }
+    }
+  }
+
+  Future<void> _undoLastSwipe() async {
+    if (_undoStack.isEmpty) return;
+    final last = _undoStack.removeLast();
+    _swipedIds.remove(last.assetId);
+    MotionHaptics.selection();
+    _controller.undo();
+    if (_topCardIndex > 0) {
+      setState(() => _topCardIndex--);
+    }
+    await ref.read(appDatabaseProvider).updateScreenshotStatus(
+          last.assetId,
+          last.prevStatus,
+          expiresAt: last.prevExpiresAt,
+          clearExpiresAt: last.prevExpiresAt == null,
+        );
   }
 
   @override
@@ -296,6 +330,24 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                                   ),
                                 ),
                               ],
+                              if (_undoStack.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppTheme.warmBone,
+                                    side: BorderSide(
+                                      color: AppTheme.warmBone
+                                          .withValues(alpha: 0.28),
+                                    ),
+                                  ),
+                                  onPressed: _undoLastSwipe,
+                                  icon: const Icon(
+                                    LucideIcons.rotateCcw,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Undo Last Swipe'),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -350,9 +402,29 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                               onSwipe: (prevIndex, currentIndex, direction) {
                                 final item = deck[prevIndex];
                                 _swipedIds.add(item.assetId);
-                                final db = ref.read(appDatabaseProvider);
+                                _undoStack.add((
+                                  assetId: item.assetId,
+                                  prevStatus: item.status,
+                                  prevExpiresAt: item.expiresAt,
+                                ));
+                                final nextIdx = currentIndex ?? deck.length;
+                                setState(() => _topCardIndex = nextIdx);
+                                _prewarmAhead(nextIdx);
+
                                 if (direction == CardSwiperDirection.right) {
                                   MotionHaptics.light();
+                                } else if (direction ==
+                                    CardSwiperDirection.left) {
+                                  MotionHaptics.medium();
+                                } else if (direction ==
+                                    CardSwiperDirection.top) {
+                                  MotionHaptics.light();
+                                }
+
+                                // Commit DB update immediately; `_syncDeck` keeps the active
+                                // CardSwiper deck intact so 60fps fling animations never glitch.
+                                final db = ref.read(appDatabaseProvider);
+                                if (direction == CardSwiperDirection.right) {
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.kept,
@@ -360,14 +432,12 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                                   );
                                 } else if (direction ==
                                     CardSwiperDirection.left) {
-                                  MotionHaptics.medium();
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.trashQueued,
                                   );
                                 } else if (direction ==
                                     CardSwiperDirection.top) {
-                                  MotionHaptics.light();
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.pending,
@@ -388,6 +458,7 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                                 return _SwipeDigestStyleCard(
                                   key: ValueKey(item.assetId),
                                   item: item,
+                                  isTopCard: index == _topCardIndex,
                                   horizontalOffsetPct:
                                       horizontalOffsetPct.toDouble(),
                                   verticalOffsetPct:
@@ -401,10 +472,19 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 6, 24, 108),
+                        padding: const EdgeInsets.fromLTRB(18, 6, 18, 108),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
+                            _DigestActionButton(
+                              icon: LucideIcons.rotateCcw,
+                              label: 'Undo',
+                              color: _undoStack.isEmpty
+                                  ? theme.disabledColor
+                                  : theme.colorScheme.onSurface,
+                              onPressed:
+                                  _undoStack.isEmpty ? () {} : _undoLastSwipe,
+                            ),
                             _DigestActionButton(
                               icon: LucideIcons.trash2,
                               label: 'Delete',
@@ -560,12 +640,14 @@ class _SwipeDigestStyleCard extends StatelessWidget {
   const _SwipeDigestStyleCard({
     super.key,
     required this.item,
+    required this.isTopCard,
     required this.horizontalOffsetPct,
     required this.verticalOffsetPct,
     required this.onTap,
   });
 
   final ScreenshotSummary item;
+  final bool isTopCard;
   final double horizontalOffsetPct;
   final double verticalOffsetPct;
   final VoidCallback onTap;
@@ -574,17 +656,40 @@ class _SwipeDigestStyleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final catColor = AppTheme.categoryColor(item.category);
     final catLabel = ScreenshotCategory.fromId(item.category).label;
-    final storeOpacity = (horizontalOffsetPct / 100).clamp(0.0, 1.0);
-    final deleteOpacity = (-horizontalOffsetPct / 100).clamp(0.0, 1.0);
-    final snoozeOpacity = (-verticalOffsetPct / 100).clamp(0.0, 1.0);
+    final storeOpacity =
+        isTopCard ? (horizontalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
+    final deleteOpacity =
+        isTopCard ? (-horizontalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
+    final snoozeOpacity =
+        isTopCard ? (-verticalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
+
+    final activeEdgeColor = deleteOpacity >= 0.10
+        ? Theme.of(context).colorScheme.error
+        : (storeOpacity >= 0.10
+            ? const Color(0xFF10B981)
+            : (snoozeOpacity >= 0.12 ? Colors.amber.shade600 : null));
+    final activeEdgeAlpha =
+        [deleteOpacity, storeOpacity, snoozeOpacity].reduce(
+      (a, b) => a > b ? a : b,
+    );
 
     return RepaintBoundary(
       child: SpringTap(
         pressedScale: 0.985,
         onTap: onTap,
         child: Card(
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: activeEdgeColor != null
+                ? BorderSide(
+                    color: activeEdgeColor.withValues(alpha: activeEdgeAlpha),
+                    width: 2.5,
+                  )
+                : BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+          ),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -650,43 +755,46 @@ class _SwipeDigestStyleCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (storeOpacity > 0.05)
+            if (storeOpacity >= 0.10)
               Positioned(
                 top: 24,
                 left: 20,
                 child: Transform.rotate(
-                  angle: -0.18,
+                  angle: -0.14,
                   child: _SwipeStamp(
                     label: 'STORE',
-                    color: const Color(0xFF059669),
+                    icon: LucideIcons.shieldCheck,
+                    color: const Color(0xFF10B981),
                     opacity: storeOpacity,
                   ),
                 ),
               ),
-            if (deleteOpacity > 0.05)
+            if (deleteOpacity >= 0.10)
               Positioned(
                 top: 24,
                 right: 20,
                 child: Transform.rotate(
-                  angle: 0.18,
+                  angle: 0.14,
                   child: _SwipeStamp(
                     label: 'TRASH',
+                    icon: LucideIcons.trash2,
                     color: Theme.of(context).colorScheme.error,
                     opacity: deleteOpacity,
                   ),
                 ),
               ),
-            if (snoozeOpacity > 0.1 &&
+            if (snoozeOpacity >= 0.14 &&
                 snoozeOpacity > storeOpacity &&
                 snoozeOpacity > deleteOpacity)
               Positioned(
-                bottom: 92,
+                bottom: 96,
                 left: 0,
                 right: 0,
                 child: Center(
                   child: _SwipeStamp(
                     label: '+7 DAYS',
-                    color: Colors.amber.shade700,
+                    icon: LucideIcons.clock,
+                    color: Colors.amber.shade600,
                     opacity: snoozeOpacity,
                   ),
                 ),
@@ -702,33 +810,50 @@ class _SwipeDigestStyleCard extends StatelessWidget {
 class _SwipeStamp extends StatelessWidget {
   const _SwipeStamp({
     required this.label,
+    required this.icon,
     required this.color,
     this.opacity = 1.0,
   });
 
   final String label;
+  final IconData icon;
   final Color color;
   final double opacity;
 
   @override
   Widget build(BuildContext context) {
     final alpha = opacity.clamp(0.0, 1.0);
-    final tintedColor = color.withValues(alpha: alpha);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45 * alpha),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: tintedColor, width: 3),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: tintedColor,
-          fontSize: 20,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 1.4,
+        color: AppTheme.deepTeal.withValues(alpha: 0.88 * alpha),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: color.withValues(alpha: alpha),
+          width: 2.2,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.25 * alpha),
+            blurRadius: 16,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 17, color: color.withValues(alpha: alpha)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: color.withValues(alpha: alpha),
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
+        ],
       ),
     );
   }

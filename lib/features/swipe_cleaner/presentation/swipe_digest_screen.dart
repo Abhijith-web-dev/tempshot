@@ -27,6 +27,7 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
   final CardSwiperController _swiperController = CardSwiperController();
   List<TrackedScreenshot>? _deckItems;
   bool _deckCompleted = false;
+  int _topCardIndex = 0;
 
   @override
   void dispose() {
@@ -120,6 +121,18 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
                   onEnd: () => setState(() => _deckCompleted = true),
                   onSwipe: (prevIndex, currentIndex, direction) {
                     final item = items[prevIndex];
+                    final nextIdx = currentIndex ?? items.length;
+                    setState(() => _topCardIndex = nextIdx);
+                    for (var offset = 1; offset <= 2; offset++) {
+                      final idx = nextIdx + offset;
+                      if (idx < items.length) {
+                        ScreenshotThumbnail.prewarm(
+                          context,
+                          items[idx].assetId,
+                          thumbSize: 800,
+                        );
+                      }
+                    }
                     final notifier = ref.read(swipeSessionProvider.notifier);
                     if (direction == CardSwiperDirection.left) {
                       MotionHaptics.medium();
@@ -133,10 +146,13 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
                     }
                     return true;
                   },
-                  cardBuilder: (context, index, _, _) {
+                  cardBuilder: (context, index, hPct, vPct) {
                     final item = items[index];
                     return _SwipeCard(
                       item: item,
+                      isTopCard: index == _topCardIndex,
+                      horizontalOffsetPct: hPct.toDouble(),
+                      verticalOffsetPct: vPct.toDouble(),
                       onTap: () => _openFullScreenDetail(context, item),
                     );
                   },
@@ -233,83 +249,180 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
 }
 
 class _SwipeCard extends StatelessWidget {
-  const _SwipeCard({required this.item, required this.onTap});
+  const _SwipeCard({
+    required this.item,
+    required this.isTopCard,
+    required this.horizontalOffsetPct,
+    required this.verticalOffsetPct,
+    required this.onTap,
+  });
 
   final TrackedScreenshot item;
+  final bool isTopCard;
+  final double horizontalOffsetPct;
+  final double verticalOffsetPct;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final catColor = AppTheme.categoryColor(item.category);
     final catLabel = ScreenshotCategory.fromId(item.category).label;
+    final storeOpacity =
+        isTopCard ? (horizontalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
+    final deleteOpacity =
+        isTopCard ? (-horizontalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
+    final snoozeOpacity =
+        isTopCard ? (-verticalOffsetPct / 100).clamp(0.0, 1.0) : 0.0;
 
-    return SpringTap(
-      pressedScale: 0.985,
-      onTap: onTap,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ScreenshotThumbnail(
-                assetId: item.assetId,
-                width: double.infinity,
-                height: double.infinity,
-                borderRadius: 0,
-                thumbSize: 800,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return RepaintBoundary(
+      child: SpringTap(
+        pressedScale: 0.985,
+        onTap: onTap,
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: catColor.withAlpha(26),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            catLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: catColor,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Tap to zoom',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  if (item.ocrText.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      item.ocrText.replaceAll('\n', ' '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
+                  Expanded(
+                    child: ScreenshotThumbnail(
+                      assetId: item.assetId,
+                      width: double.infinity,
+                      height: double.infinity,
+                      borderRadius: 0,
+                      thumbSize: 800,
                     ),
-                  ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: catColor.withAlpha(26),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  catLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: catColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Tap to zoom',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                        if (item.ocrText.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            item.ocrText.replaceAll('\n', ' '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
+              if (storeOpacity >= 0.10)
+                Positioned(
+                  top: 24,
+                  left: 20,
+                  child: Transform.rotate(
+                    angle: -0.14,
+                    child: _DigestStamp(
+                      label: 'STORE',
+                      color: const Color(0xFF10B981),
+                      opacity: storeOpacity,
+                    ),
+                  ),
+                ),
+              if (deleteOpacity >= 0.10)
+                Positioned(
+                  top: 24,
+                  right: 20,
+                  child: Transform.rotate(
+                    angle: 0.14,
+                    child: _DigestStamp(
+                      label: 'TRASH',
+                      color: Theme.of(context).colorScheme.error,
+                      opacity: deleteOpacity,
+                    ),
+                  ),
+                ),
+              if (snoozeOpacity >= 0.14 &&
+                  snoozeOpacity > storeOpacity &&
+                  snoozeOpacity > deleteOpacity)
+                Positioned(
+                  bottom: 96,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _DigestStamp(
+                      label: '+7 DAYS',
+                      color: Colors.amber.shade600,
+                      opacity: snoozeOpacity,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DigestStamp extends StatelessWidget {
+  const _DigestStamp({
+    required this.label,
+    required this.color,
+    required this.opacity,
+  });
+
+  final String label;
+  final Color color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final alpha = opacity.clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppTheme.deepTeal.withValues(alpha: 0.88 * alpha),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: alpha), width: 2.2),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color.withValues(alpha: alpha),
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.1,
         ),
       ),
     );

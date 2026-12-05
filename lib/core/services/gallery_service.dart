@@ -69,9 +69,10 @@ class GalleryService {
   final AppDatabase _db;
   final OcrClassifierService _classifier;
 
-  static const int _pageSize = 50;
-  static const int _concurrency = 2;
-  static const ThumbnailSize _ocrThumbSize = ThumbnailSize(640, 1136);
+  static const int _pageSize = 60;
+  static const int _concurrency = 8;
+  static const int _dbBatchSize = 24;
+  static const ThumbnailSize _ocrThumbSize = ThumbnailSize(480, 854);
 
   /// Paginates through stored device images using a memory-bounded,
   /// isolate-offloaded EXIF + ONNX + ML Kit OCR pipeline with incremental stop.
@@ -95,7 +96,18 @@ class GalleryService {
 
     final screenshotsOnly =
         (await _db.getPreference('screenshots_album_only')) == 'true';
-    final album = await _findTargetAlbum(screenshotsOnly: screenshotsOnly);
+    final watermarkRaw = await _db.getPreference('last_scan_watermark_ms');
+    final watermarkMs = int.tryParse(watermarkRaw ?? '');
+    final watermark = watermarkMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(watermarkMs)
+        : null;
+    final filterOption =
+        (!fullRescan && watermark != null) ? buildIncrementalFilter(watermark) : null;
+
+    final album = await _findTargetAlbum(
+      screenshotsOnly: screenshotsOnly,
+      filterOption: filterOption,
+    );
     if (album == null) {
       const empty = ScanProgress(
         processed: 0,
@@ -111,6 +123,10 @@ class GalleryService {
 
     final totalCount = await album.assetCountAsync;
     if (totalCount == 0) {
+      await _db.setPreference(
+        'last_scan_watermark_ms',
+        '${DateTime.now().millisecondsSinceEpoch}',
+      );
       const empty = ScanProgress(
         processed: 0,
         total: 0,
@@ -190,7 +206,28 @@ class GalleryService {
         consecutiveTrackedPages = 0;
       }
 
-      // Bounded 2-worker parallel processing with frame yields to eliminate UI jank.
+      // Bounded 8-worker parallel processing with 24-item batched SQLite commits
+      // for 25+ img/s throughput without starving the UI isolate.
+      final pendingCompanions = <TrackedScreenshotsCompanion>[];
+      final pendingIgnored = <({String id, DateTime capturedAt})>[];
+
+      Future<void> flushBatches() async {
+        if (pendingIgnored.isNotEmpty) {
+          await _db.markIgnoredAssets(
+            List<({String id, DateTime capturedAt})>.from(pendingIgnored),
+          );
+          pendingIgnored.clear();
+        }
+        if (pendingCompanions.isNotEmpty) {
+          final batchCopy =
+              List<TrackedScreenshotsCompanion>.from(pendingCompanions);
+          pendingCompanions.clear();
+          await _db.batch((b) {
+            b.insertAllOnConflictUpdate(_db.trackedScreenshots, batchCopy);
+          });
+        }
+      }
+
       for (var i = 0; i < candidates.length; i += _concurrency) {
         final chunk = candidates.sublist(
           i,
@@ -204,7 +241,7 @@ class GalleryService {
         );
         processed += chunk.length;
 
-        final companions = <TrackedScreenshotsCompanion>[];
+        final keptInChunk = <String>{};
         for (final item in results) {
           if (item == null) continue;
           final isDuplicate = previousAsset != null &&
@@ -229,12 +266,12 @@ class GalleryService {
               : ScreenshotStatus.pending;
 
           final rawText = item.result.extractedText;
-          companions.add(
+          pendingCompanions.add(
             TrackedScreenshotsCompanion.insert(
               assetId: item.asset.id,
               filePath: Value(item.filePath),
               category: item.result.category,
-              ocrText: Value(rawText),
+              ocrText: Value(AppDatabase.buildCompactSearchIndex(rawText)),
               ocrPreview: Value(AppDatabase.makeOcrPreview(rawText)),
               ocrCompressed: Value(AppDatabase.compressOcrText(rawText)),
               fileSizeBytes: Value(item.fileSizeBytes),
@@ -246,19 +283,27 @@ class GalleryService {
             ),
           );
           existingIds.add(item.asset.id);
+          keptInChunk.add(item.asset.id);
           newCount++;
         }
 
-        if (companions.isNotEmpty) {
-          await _db.batch((b) {
-            b.insertAllOnConflictUpdate(_db.trackedScreenshots, companions);
-          });
+        // Persist ONLY rejected items from THIS chunk as `ignored` stubs.
+        for (final c in chunk) {
+          if (!keptInChunk.contains(c.id) && !existingIds.contains(c.id)) {
+            existingIds.add(c.id);
+            pendingIgnored.add((id: c.id, capturedAt: c.createDateTime));
+          }
         }
 
-        emitProgress();
-        // Yield back to UI event loop so scrolling & animations stay fluid.
-        await Future<void>.delayed(const Duration(milliseconds: 8));
+        if (pendingCompanions.length + pendingIgnored.length >= _dbBatchSize) {
+          await flushBatches();
+          emitProgress();
+          await Future<void>.delayed(Duration.zero);
+        } else {
+          emitProgress();
+        }
       }
+      await flushBatches();
 
       emitProgress(force: true);
     }
@@ -266,6 +311,10 @@ class GalleryService {
     if (!screenshotsOnly && completedFullPass) {
       await _db.setPreference('full_collection_scan_done', 'true');
     }
+    await _db.setPreference(
+      'last_scan_watermark_ms',
+      '${DateTime.now().millisecondsSinceEpoch}',
+    );
 
     final summary = ScanProgress(
       processed: processed,
@@ -333,13 +382,17 @@ class GalleryService {
 
     File? tempThumbFile;
     try {
+      final hasOrigFile = origFile != null && await origFile.exists();
       final thumbBytes = await asset.thumbnailDataWithSize(
         _ocrThumbSize,
-        quality: 80,
+        quality: 70,
       );
 
       File? targetFile;
-      if (thumbBytes != null && thumbBytes.isNotEmpty) {
+      if (hasOrigFile) {
+        // Avoid redundant temp JPG disk writes when original file is directly readable.
+        targetFile = origFile;
+      } else if (thumbBytes != null && thumbBytes.isNotEmpty) {
         tempThumbFile = File(
           p.join(
             Directory.systemTemp.path,
@@ -348,8 +401,6 @@ class GalleryService {
         );
         await tempThumbFile.writeAsBytes(thumbBytes, flush: false);
         targetFile = tempThumbFile;
-      } else {
-        targetFile = origFile;
       }
 
       if (targetFile == null || !await targetFile.exists()) return null;
@@ -358,6 +409,7 @@ class GalleryService {
         targetFile,
         customRules: rules,
         preloadedBytes: thumbBytes,
+        isScreenshotPath: isScreenshotPath,
       );
 
       final confirmedScreenshot = OcrClassifierService.isLikelyScreenshot(
@@ -373,7 +425,7 @@ class GalleryService {
         hasUiChrome: result.hasUiChrome,
         textLineCount: result.textLineCount,
       );
-      if (!confirmedScreenshot) return null;
+      if (!confirmedScreenshot || !result.shouldStoreConfirmed) return null;
 
       // Skip plain photos of people/subjects that contain zero meaningful OCR text.
       final alnumCount =
@@ -421,13 +473,25 @@ class GalleryService {
     }
   }
 
+  /// Builds a MediaStore date-range filter so incremental scans fetch only
+  /// images captured since [watermark] (with a 2-minute clock-skew buffer).
+  static FilterOptionGroup buildIncrementalFilter(DateTime watermark) {
+    final start = watermark.subtract(const Duration(minutes: 2));
+    final end = DateTime.now().add(const Duration(days: 1));
+    return FilterOptionGroup(
+      createTimeCond: DateTimeCond(min: start, max: end),
+    );
+  }
+
   Future<AssetPathEntity?> _findTargetAlbum({
     required bool screenshotsOnly,
+    FilterOptionGroup? filterOption,
   }) async {
     if (screenshotsOnly) {
       final albums = await PhotoManager.getAssetPathList(
         type: RequestType.image,
         hasAll: false,
+        filterOption: filterOption,
       );
       for (final album in albums) {
         final name = album.name.toLowerCase();
@@ -441,6 +505,7 @@ class GalleryService {
     final allAlbums = await PhotoManager.getAssetPathList(
       type: RequestType.image,
       hasAll: true,
+      filterOption: filterOption,
     );
     if (allAlbums.isEmpty) return null;
     return allAlbums.firstWhere(

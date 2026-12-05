@@ -86,6 +86,17 @@ final storageReclaimedProvider =
   return db.watchStorageReclaimed();
 });
 
+final storageBreakdownProvider = StreamProvider<
+    ({
+      int reclaimedBytes,
+      int reclaimedCount,
+      int digestBytes,
+      int digestCount,
+    })>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.watchStorageBreakdown();
+});
+
 final categoryStatsProvider = StreamProvider<Map<String, CategoryStat>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.watchCategoryStats();
@@ -153,6 +164,8 @@ class ScanController extends StateNotifier<AsyncValue<ScanProgress?>> {
   static const _lastScanAtKey = 'last_scan_at';
   bool _isScanning = false;
 
+  bool get isScanning => _isScanning;
+
   /// Automatically runs a scan ONLY on the very first app launch (before any
   /// permission-granted scan has completed). Subsequent opens require manual tap.
   Future<ScanProgress?> runInitialScanIfNeeded() async {
@@ -178,6 +191,8 @@ class ScanController extends StateNotifier<AsyncValue<ScanProgress?>> {
           _lastScanAtKey,
           DateTime.now().toIso8601String(),
         );
+        // Silently backfill any missing perceptual hashes in the background.
+        _galleryService.indexMissingDuplicateHashes().catchError((_) => 0);
       }
       if (mounted) state = AsyncData(summary);
       return summary;
