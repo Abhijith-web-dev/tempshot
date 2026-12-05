@@ -30,6 +30,7 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
   final CardSwiperController _controller = CardSwiperController();
   List<ScreenshotSummary> _deckItems = const [];
   final Set<String> _swipedIds = {};
+  final Set<String> _leftLiveIds = {};
   final List<({String assetId, String prevStatus, DateTime? prevExpiresAt})>
       _undoStack = [];
   bool _deckExpiredOnly = false;
@@ -42,15 +43,23 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
         _deckItems = const [];
         _topCardIndex = 0;
       }
+      _swipedIds.clear();
+      _leftLiveIds.clear();
       _deckExpiredOnly = expiredOnly;
       return;
     }
 
-    // Only rebuild the active CardSwiper deck when empty, filter mode changes,
-    // deck finished, or a previously swiped item was restored externally.
-    // Never rebuild when `limit: 40` merely appends a tail item mid-swipe!
+    final liveIds = liveItems.map((e) => e.assetId).toSet();
+    // Mark swiped items only after the DB stream actually drops them, so an
+    // in-flight async DB write or a +7d snooze never triggers a false deck reset.
+    for (final id in _swipedIds) {
+      if (!liveIds.contains(id)) {
+        _leftLiveIds.add(id);
+      }
+    }
+
     final restoredSwipedItem = liveItems.any(
-      (item) => _swipedIds.contains(item.assetId),
+      (item) => _leftLiveIds.contains(item.assetId),
     );
     if (_deckItems.isEmpty ||
         _deckExpiredOnly != expiredOnly ||
@@ -58,6 +67,7 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
         restoredSwipedItem) {
       _deckItems = List<ScreenshotSummary>.of(liveItems);
       _swipedIds.clear();
+      _leftLiveIds.clear();
       _undoStack.clear();
       _deckExpiredOnly = expiredOnly;
       _topCardIndex = 0;
@@ -79,6 +89,7 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
     if (_undoStack.isEmpty) return;
     final last = _undoStack.removeLast();
     _swipedIds.remove(last.assetId);
+    _leftLiveIds.remove(last.assetId);
     MotionHaptics.selection();
     _controller.undo();
     if (_topCardIndex > 0) {
@@ -391,7 +402,9 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                               controller: _controller,
                               cardsCount: deck.length,
                               numberOfCardsDisplayed:
-                                  deck.length >= 3 ? 3 : deck.length,
+                                  deck.length >= 2 ? 2 : deck.length,
+                              backCardOffset: const Offset(0, 20),
+                              scale: 0.94,
                               isLoop: false,
                               allowedSwipeDirection:
                                   const AllowedSwipeDirection.only(

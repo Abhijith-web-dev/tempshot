@@ -735,6 +735,50 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('TinderSwipeScreen advances in one swipe even on +7d snooze',
+      (tester) async {
+    final now = DateTime.now();
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'snooze_1',
+        filePath: const Value('/Pictures/Screenshots/snooze_1.png'),
+        category: ScreenshotCategory.bills.id,
+        ocrPreview: const Value('First Card Bill'),
+        capturedAt: now,
+      ),
+    );
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'snooze_2',
+        filePath: const Value('/Pictures/Screenshots/snooze_2.png'),
+        category: ScreenshotCategory.notes.id,
+        ocrPreview: const Value('Second Card Note'),
+        capturedAt: now.subtract(const Duration(minutes: 1)),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: TinderSwipeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap +7d once: card 1 stays pending in DB but must advance without re-showing card 1.
+    await tester.tap(find.text('+7d'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing left to swipe'), findsNothing);
+
+    // Tap Delete once on card 2: deck completes in 2 total actions (1 per card).
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect((await db.getByAssetId('snooze_2'))?.status, ScreenshotStatus.trashQueued);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }
 
 class _NoopUpdateService extends AppUpdateService {
