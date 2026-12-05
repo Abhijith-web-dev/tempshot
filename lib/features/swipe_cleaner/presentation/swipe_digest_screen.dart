@@ -7,10 +7,12 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
 import '../providers/swipe_queue_provider.dart';
+import 'trash_review_screen.dart';
 
 class SwipeDigestScreen extends ConsumerStatefulWidget {
   const SwipeDigestScreen({super.key, this.categoryFilter});
@@ -55,6 +57,13 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
           if (items.isEmpty || _deckCompleted) {
             return _CompletionView(
               session: session,
+              onOpenQueue: () {
+                Navigator.of(context).pushReplacement(
+                  MotionPageRoute<void>(
+                    builder: (_) => const TrashReviewScreen(),
+                  ),
+                );
+              },
               onCommitTrash: () async {
                 final trashed =
                     await ref.read(swipeSessionProvider.notifier).commitTrash();
@@ -100,6 +109,8 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
                 child: CardSwiper(
                   controller: _swiperController,
                   cardsCount: items.length,
+                  numberOfCardsDisplayed:
+                      items.length >= 3 ? 3 : items.length,
                   isLoop: false,
                   allowedSwipeDirection: const AllowedSwipeDirection.only(
                     left: true,
@@ -111,10 +122,13 @@ class _SwipeDigestScreenState extends ConsumerState<SwipeDigestScreen> {
                     final item = items[prevIndex];
                     final notifier = ref.read(swipeSessionProvider.notifier);
                     if (direction == CardSwiperDirection.left) {
+                      MotionHaptics.medium();
                       notifier.queueTrash(item.assetId);
                     } else if (direction == CardSwiperDirection.right) {
+                      MotionHaptics.light();
                       notifier.keepForever(item.assetId);
                     } else if (direction == CardSwiperDirection.top) {
+                      MotionHaptics.light();
                       notifier.snoozeSevenDays(item.assetId);
                     }
                     return true;
@@ -317,17 +331,20 @@ class _ActionCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SpringTap(
-      pressedScale: 0.9,
-      onTap: onPressed,
-      child: Container(
-        width: 62,
-        height: 62,
-        decoration: BoxDecoration(
-          color: color.withAlpha(26),
-          shape: BoxShape.circle,
+    return Tooltip(
+      message: tooltip,
+      child: SpringTap(
+        pressedScale: 0.9,
+        onTap: onPressed,
+        child: Container(
+          width: 62,
+          height: 62,
+          decoration: BoxDecoration(
+            color: color.withAlpha(26),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 26, color: color),
         ),
-        child: Icon(icon, size: 26, color: color),
       ),
     );
   }
@@ -336,55 +353,91 @@ class _ActionCircleButton extends StatelessWidget {
 class _CompletionView extends StatelessWidget {
   const _CompletionView({
     required this.session,
+    required this.onOpenQueue,
     required this.onCommitTrash,
     required this.onDone,
   });
 
   final SwipeSessionState session;
+  final VoidCallback onOpenQueue;
   final VoidCallback onCommitTrash;
   final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
     final trashCount = session.queuedForTrashIds.length;
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              LucideIcons.checkCircle2,
-              size: 56,
-              color: AppTheme.obsidian,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Digest Complete',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '$trashCount queued for Trash • ${session.keptCount} kept • ${session.snoozedCount} snoozed',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            if (trashCount > 0)
-              FilledButton.icon(
-                onPressed: session.isCommitting ? null : onCommitTrash,
-                icon: const Icon(LucideIcons.trash2),
-                label: Text(
-                  session.isCommitting
-                      ? 'Moving to OS Trash...'
-                      : 'Move $trashCount to OS Trash',
+        padding: const EdgeInsets.all(20),
+        child: BentoSlab(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const GestureTrailGraphic(size: 126),
+              const SizedBox(height: 16),
+              Text(
+                'Digest Complete',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: AppTheme.warmBone,
                 ),
-              )
-            else
-              FilledButton(
-                onPressed: onDone,
-                child: const Text('Back to Home'),
               ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                '$trashCount added to Delete Queue • ${session.keptCount} kept • ${session.snoozedCount} snoozed',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppTheme.warmBone.withValues(alpha: 0.74),
+                ),
+              ),
+              const SizedBox(height: 24),
+              if (trashCount > 0) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.lavender,
+                      foregroundColor: AppTheme.deepTeal,
+                    ),
+                    onPressed: onOpenQueue,
+                    icon: const Icon(LucideIcons.listChecks),
+                    label: Text('Open Delete Queue ($trashCount)'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.warmBone,
+                      side: BorderSide(
+                        color: AppTheme.warmBone.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    onPressed: session.isCommitting ? null : onCommitTrash,
+                    icon: const Icon(LucideIcons.trash2),
+                    label: Text(
+                      session.isCommitting
+                          ? 'Moving to OS Trash...'
+                          : 'Move $trashCount to OS Trash',
+                    ),
+                  ),
+                ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.lavender,
+                      foregroundColor: AppTheme.deepTeal,
+                    ),
+                    onPressed: onDone,
+                    child: const Text('Back to Home'),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

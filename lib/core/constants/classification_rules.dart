@@ -1,10 +1,12 @@
 /// Supported screenshot classification categories.
 enum ScreenshotCategory {
   ephemeral('ephemeral', 'Ephemeral & OTPs', 12),
+  qr('qr', 'QR & Barcodes', 24 * 3),
   payment('payment', 'Payments & Transfers', 24 * 7),
   bills('bills', 'Bills & Invoices', 24 * 30),
   medical('medical', 'Medical & Health', 0),
   reports('reports', 'Reports & Docs', 24 * 14),
+  timetable('timetable', 'Timetables & Schedules', 24 * 30),
   ticket('ticket', 'Orders, Rides & Tickets', 24 * 14),
   forms('forms', 'Forms & Surveys', 24 * 7),
   maps('maps', 'Maps & Locations', 24 * 7),
@@ -96,12 +98,23 @@ abstract final class ClassificationKeywords {
     'wi-fi password',
     'wifi password',
     'wpa2',
-    'scan qr',
-    'qr code',
-    'barcode',
   ];
 
-  static const ephemeralLabels = [
+  static const qrKeywords = [
+    'qr code',
+    'scan qr',
+    'scan to pay',
+    'scan & pay',
+    'scan and pay',
+    'upi qr',
+    'bharat qr',
+    'merchant qr',
+    'pay using qr',
+    'barcode',
+    'bar code',
+  ];
+
+  static const qrLabels = [
     'qr code',
     'barcode',
   ];
@@ -253,7 +266,27 @@ abstract final class ClassificationKeywords {
     'gemini',
     'claude',
     'regenerate',
+  ];
+
+  static const timetableKeywords = [
     'timetable',
+    'time table',
+    'class schedule',
+    'exam schedule',
+    'weekly schedule',
+    'semester schedule',
+    'shift roster',
+    'duty roster',
+    'bus schedule',
+    'train schedule',
+    'lecture hall',
+    'routine',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
   ];
 
   static const socialKeywords = [

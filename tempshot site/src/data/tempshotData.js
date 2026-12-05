@@ -1,0 +1,165 @@
+export const GITHUB_REPO_URL = 'https://github.com/Abhijith-web-dev/tempshot';
+
+export const APK_RELEASES = [
+  {
+    id: 'arm64',
+    arch: 'arm64-v8a',
+    badge: 'Recommended • Modern Android',
+    size: '76.92 MB',
+    description: 'Best for 99% of Android smartphones released in the last 6 years.',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk',
+  },
+  {
+    id: 'armv7',
+    arch: 'armeabi-v7a',
+    badge: 'Compact • 32-bit Devices',
+    size: '62.93 MB',
+    description: 'Smallest build for older or entry-level 32-bit Android handsets.',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk',
+  },
+  {
+    id: 'x86_64',
+    arch: 'x86_64',
+    badge: 'Emulators & ChromeOS',
+    size: '84.50 MB',
+    description: 'Optimized build for Android emulators, Chromebooks, and x86 tablets.',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-x86_64-release.apk',
+  },
+];
+
+export const SMART_BUCKETS = [
+  {
+    id: 'payment',
+    title: 'Payments & Transfers',
+    ttl: '7 Days TTL',
+    accent: '#059669',
+    highlight: '₹450 • Zomato UPI • UTR 41920048',
+    detail: 'Extracts currency, payee, and transaction references without catching marksheets or flyers.',
+  },
+  {
+    id: 'medical',
+    title: 'Medical & Health',
+    ttl: 'Auto-Keep Vault',
+    accent: '#E11D48',
+    highlight: 'Apollo Diagnostics • Hemoglobin 13.8 g/dL',
+    detail: 'Prescriptions, lab reports, and dosages stay protected forever by default.',
+  },
+  {
+    id: 'reports',
+    title: 'Reports & Marksheets',
+    ttl: '14 Days TTL',
+    accent: '#4F46E5',
+    highlight: 'Semester IV • SGPA 8.65 • Statement of Marks',
+    detail: 'Smart credit-word disambiguation keeps academic transcripts & statements organized cleanly.',
+  },
+  {
+    id: 'greetings',
+    title: 'Greetings & Wishes',
+    ttl: '24 Hours TTL',
+    accent: '#EC4899',
+    highlight: 'Good Morning • Happy Diwali • WhatsApp Forwarded',
+    detail: 'Recognizes WhatsApp greeting graphics even without EXIF tags and auto-cleans after 24h.',
+  },
+  {
+    id: 'posters',
+    title: 'Posters & Flyers',
+    ttl: '7 Days TTL',
+    accent: '#8B5CF6',
+    highlight: 'AI Workshop • Venue: Auditorium • Register Now',
+    detail: 'Separates webinars, college fests, and event flyers from UPI payment records.',
+  },
+  {
+    id: 'maps',
+    title: 'Maps & Locations',
+    ttl: '7 Days TTL',
+    accent: '#0D9488',
+    highlight: '24 min (8.4 km) • 12.9716, 77.5946',
+    detail: 'Captures pinned coordinates and route ETAs from Google Maps for quick recall.',
+  },
+  {
+    id: 'bills',
+    title: 'Bills & Invoices',
+    ttl: '30 Days TTL',
+    accent: '#0284C7',
+    highlight: 'BESCOM Electricity • Due 15 Dec • ₹1,420.00',
+    detail: 'Retains GST invoices, utility due dates, and rent receipts cleanly for a full billing cycle.',
+  },
+  {
+    id: 'ephemeral',
+    title: 'Ephemeral & OTPs',
+    ttl: '12 Hours TTL',
+    accent: '#D97706',
+    highlight: 'OTP 482910 • Wi-Fi Password • QR Code',
+    detail: 'Sweeps one-time security codes and transient QR passes twice daily.',
+  },
+  {
+    id: 'protected',
+    title: 'Protected & IDs Vault',
+    ttl: 'Never Expires',
+    accent: '#7C3AED',
+    highlight: 'Aadhaar • PAN • Passport • Recovery Phrase',
+    detail: 'Sensitive ID numbers trigger instant protection from accidental auto-deletion.',
+  },
+];
+
+export const INITIAL_SWIPE_CARDS = [
+  {
+    id: 's1',
+    category: 'Ephemeral & OTPs',
+    color: '#D97706',
+    sizeMb: '1.4 MB',
+    snippet: 'Your login OTP is 849201. Valid for 5 minutes. Do not share.',
+    badge: 'Expired 6h ago',
+  },
+  {
+    id: 's2',
+    category: 'Greetings & Wishes',
+    color: '#EC4899',
+    sizeMb: '0.9 MB',
+    snippet: 'IMG-20261204-WA0012.jpg • Good Morning! Have a blessed day.',
+    badge: '24h TTL',
+  },
+  {
+    id: 's3',
+    category: 'Payments & Transfers',
+    color: '#059669',
+    sizeMb: '1.8 MB',
+    snippet: 'Paid ₹680 to Metro Coffee • GPay • Transaction ID 99281741',
+    badge: 'Keep receipt',
+  },
+  {
+    id: 's4',
+    category: 'Posters & Flyers',
+    color: '#8B5CF6',
+    sizeMb: '2.6 MB',
+    snippet: 'Annual Robotics Hackathon • Entry Fee ₹199 • Main Auditorium',
+    badge: '7d TTL',
+  },
+];
+
+export const DUPLICATE_PAIR = [
+  {
+    id: 'orig',
+    label: 'ORIGINAL • KEEP',
+    name: 'Screenshot_2026-12-04-19-10.png',
+    hash: 'ff08a41c92e10b7d',
+    sizeMb: '2.4 MB',
+    keep: true,
+  },
+  {
+    id: 'dup1',
+    label: 'COPY • 1-BIT DIFF',
+    name: 'IMG-20261204-WA0041.jpg',
+    hash: 'ff08a41c92e10b7c',
+    sizeMb: '2.1 MB',
+    keep: false,
+  },
+  {
+    id: 'dup2',
+    label: 'EXACT COPY',
+    name: 'Screenshot_2026-12-04-19-10 (2).png',
+    hash: 'ff08a41c92e10b7d',
+    sizeMb: '2.4 MB',
+    keep: false,
+  },
+];

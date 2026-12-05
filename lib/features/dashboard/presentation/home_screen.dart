@@ -5,13 +5,15 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
+import '../../settings/presentation/widgets/update_banner_card.dart';
 import '../../swipe_cleaner/presentation/duplicate_cleaner_screen.dart';
 import '../../swipe_cleaner/presentation/swipe_digest_screen.dart';
-import '../../swipe_cleaner/presentation/trash_review_screen.dart';
 import '../providers/screenshot_list_provider.dart';
 import 'screenshot_detail_screen.dart';
+import 'widgets/scan_progress_card.dart';
 import 'widgets/storage_meter_card.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -47,126 +49,142 @@ class HomeScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('tempshot',
+                    // Signature BRIK top brand header bento slab
+                    BentoSlab(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'tempshot',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.headlineLarge),
-                              const SizedBox(height: 2),
-                              Text(
-                                lastScanAt != null
-                                    ? 'Last scan: ${_formatLastScan(lastScanAt)}'
-                                    : 'Tap Scan to index screenshots',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SpringTap(
-                          onTap: () {
-                            final next =
-                                isDark ? ThemeMode.light : ThemeMode.dark;
-                            ref
-                                .read(themeModeProvider.notifier)
-                                .setThemeMode(next);
-                          },
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              isDark ? LucideIcons.sun : LucideIcons.moon,
-                              size: 18,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SpringTap(
-                          onTap: scanState.isLoading
-                              ? null
-                              : () async {
-                                  final summary = await ref
-                                      .read(scanControllerProvider.notifier)
-                                      .scanNow();
-                                  if (!context.mounted || summary == null) {
-                                    return;
-                                  }
-                                  final msg = summary.permissionGranted
-                                      ? 'Scanned ${summary.processed} images (${summary.newCount} new screenshots)'
-                                      : 'Gallery permission is required to scan Screenshots.';
-                                  ScaffoldMessenger.of(context)
-                                      .showSnackBar(SnackBar(content: Text(msg)));
-                                },
-                          child: Container(
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (scanState.isLoading)
-                                  SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: theme.colorScheme.onPrimary,
-                                    ),
-                                  )
-                                else
-                                  Icon(
-                                    LucideIcons.scan,
-                                    size: 16,
-                                    color: theme.colorScheme.onPrimary,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: AppTheme.warmBone,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: -0.6,
                                   ),
-                                const SizedBox(width: 6),
+                                ),
+                                const SizedBox(height: 2),
                                 Text(
-                                  scanState.isLoading ? 'Scanning' : 'Scan',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                    color: theme.colorScheme.onPrimary,
+                                  lastScanAt != null
+                                      ? 'Last scan: ${_formatLastScan(lastScanAt)}'
+                                      : 'Tap Scan to index screenshots',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: AppTheme.warmBone
+                                        .withValues(alpha: 0.66),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          SpringTap(
+                            onTap: () {
+                              final next =
+                                  isDark ? ThemeMode.light : ThemeMode.dark;
+                              ref
+                                  .read(themeModeProvider.notifier)
+                                  .setThemeMode(next);
+                            },
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color:
+                                    AppTheme.warmBone.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                isDark ? LucideIcons.sun : LucideIcons.moon,
+                                size: 17,
+                                color: AppTheme.warmBone,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SpringTap(
+                            onTap: scanState.isLoading
+                                ? null
+                                : () async {
+                                    final summary = await ref
+                                        .read(scanControllerProvider.notifier)
+                                        .scanNow();
+                                    if (!context.mounted || summary == null) {
+                                      return;
+                                    }
+                                    final msg = summary.permissionGranted
+                                        ? 'Scanned ${summary.processed} images (${summary.newCount} new screenshots)'
+                                        : 'Gallery permission is required to scan Screenshots.';
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                            SnackBar(content: Text(msg)));
+                                  },
+                            child: Container(
+                              height: 38,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 13),
+                              decoration: BoxDecoration(
+                                color: AppTheme.lavender,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (scanState.isLoading)
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppTheme.deepTeal,
+                                      ),
+                                    )
+                                  else
+                                    const Icon(
+                                      LucideIcons.scan,
+                                      size: 15,
+                                      color: AppTheme.deepTeal,
+                                    ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    scanState.isLoading ? 'Scanning' : 'Scan',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                      color: AppTheme.deepTeal,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
                           child: SpringTap(
                             onTap: () => ref
                                 .read(activeTabIndexProvider.notifier)
-                                .state = 3,
+                                .state = 4,
                             child: Container(
-                              height: 50,
+                              height: 48,
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 18),
+                                  const EdgeInsets.symmetric(horizontal: 16),
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.surface,
-                                borderRadius: BorderRadius.circular(28),
+                                borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
                                   color: theme.colorScheme.outlineVariant,
                                 ),
@@ -175,7 +193,7 @@ class HomeScreen extends ConsumerWidget {
                                 children: [
                                   Icon(
                                     LucideIcons.search,
-                                    size: 19,
+                                    size: 18,
                                     color: theme.textTheme.bodySmall?.color,
                                   ),
                                   const SizedBox(width: 10),
@@ -185,7 +203,7 @@ class HomeScreen extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        fontSize: 14,
+                                        fontSize: 13.5,
                                       ),
                                     ),
                                   ),
@@ -194,102 +212,38 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         SpringTap(
                           onTap: () => ref
                               .read(activeTabIndexProvider.notifier)
-                              .state = 2,
+                              .state = 3,
                           child: Container(
-                            width: 50,
-                            height: 50,
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              shape: BoxShape.circle,
+                              color: isDark
+                                  ? AppTheme.elevatedTeal
+                                  : AppTheme.deepTeal,
+                              borderRadius: BorderRadius.circular(18),
+                              border: isDark
+                                  ? Border.all(color: AppTheme.borderTeal)
+                                  : null,
                             ),
-                            child: Icon(
+                            child: const Icon(
                               LucideIcons.slidersHorizontal,
-                              size: 19,
-                              color: theme.colorScheme.onPrimary,
+                              size: 18,
+                              color: AppTheme.warmBone,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _QuickUtilityTile(
-                            icon: LucideIcons.layers,
-                            label: 'Duplicates',
-                            subtitle: duplicateCount > 0
-                                ? '$duplicateCount extra copies'
-                                : 'Find & clean copies',
-                            highlight: duplicateCount > 0,
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MotionPageRoute<void>(
-                                  builder: (_) =>
-                                      const DuplicateCleanerScreen(),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _QuickUtilityTile(
-                            icon: LucideIcons.trash2,
-                            label: 'Delete Queue',
-                            subtitle: trashQueueCount > 0
-                                ? '$trashQueueCount queued'
-                                : 'Review & delete',
-                            isDanger: trashQueueCount > 0,
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MotionPageRoute<void>(
-                                  builder: (_) => const TrashReviewScreen(),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     if (scanState.isLoading ||
                         (scanState.valueOrNull != null &&
                             !scanState.valueOrNull!.isComplete)) ...[
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                scanState.valueOrNull != null &&
-                                        scanState.valueOrNull!.total > 0
-                                    ? 'Auto-recognizing screenshots: ${scanState.valueOrNull!.processed} / ${scanState.valueOrNull!.total}'
-                                    : 'Scanning device storage for screenshots...',
-                                style: theme.textTheme.labelLarge,
-                              ),
-                              const SizedBox(height: 10),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  minHeight: 6,
-                                  value: (scanState.valueOrNull != null &&
-                                          scanState.valueOrNull!.total > 0)
-                                      ? scanState.valueOrNull!.processed /
-                                          scanState.valueOrNull!.total
-                                      : null,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
+                      ScanProgressCard(progress: scanState.valueOrNull),
+                      const SizedBox(height: 10),
                     ] else if (scanState.valueOrNull != null &&
                         !scanState.valueOrNull!.permissionGranted) ...[
                       Card(
@@ -308,8 +262,9 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                     ],
+                    const SystemUpdateCard(compactBanner: true),
                     StorageMeterCard(
                       reclaimedBytes: reclaimed.totalBytes,
                       sweptCount: reclaimed.totalCount,
@@ -324,6 +279,46 @@ class HomeScreen extends ConsumerWidget {
                       onBatchSweep: expired.isEmpty
                           ? null
                           : () => _confirmBatchSweep(context, ref, expired),
+                    ),
+                    const SizedBox(height: 8),
+                    // Signature BRIK dual deep-teal bottom stat slabs
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickUtilityTile(
+                            icon: LucideIcons.layers,
+                            label: 'Duplicates',
+                            countValue: '$duplicateCount',
+                            subtitle: duplicateCount > 0
+                                ? '$duplicateCount extra copies'
+                                : 'Find & clean copies',
+                            highlight: duplicateCount > 0,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MotionPageRoute<void>(
+                                  builder: (_) =>
+                                      const DuplicateCleanerScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _QuickUtilityTile(
+                            icon: LucideIcons.trash2,
+                            label: 'Delete Queue',
+                            countValue: '$trashQueueCount',
+                            subtitle: trashQueueCount > 0
+                                ? '$trashQueueCount queued'
+                                : 'Review & delete',
+                            isDanger: trashQueueCount > 0,
+                            onTap: () => ref
+                                .read(activeTabIndexProvider.notifier)
+                                .state = 2,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -563,19 +558,25 @@ class _CategoryPill extends StatelessWidget {
     final theme = Theme.of(context);
     return SpringTap(
       pressedScale: 0.94,
-      onTap: onSelected,
+      enableHaptics: false,
+      onTap: () {
+        MotionHaptics.selection();
+        onSelected();
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? theme.colorScheme.primary
+              ? (theme.brightness == Brightness.dark
+                  ? AppTheme.lavender
+                  : AppTheme.deepTeal)
               : theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? theme.colorScheme.primary
+                ? Colors.transparent
                 : theme.colorScheme.outlineVariant,
           ),
         ),
@@ -585,7 +586,9 @@ class _CategoryPill extends StatelessWidget {
             fontSize: 13,
             fontWeight: FontWeight.w600,
             color: selected
-                ? theme.colorScheme.onPrimary
+                ? (theme.brightness == Brightness.dark
+                    ? AppTheme.deepTeal
+                    : AppTheme.warmBone)
                 : theme.colorScheme.onSurface,
           ),
         ),
@@ -749,6 +752,7 @@ class _QuickUtilityTile extends StatelessWidget {
   const _QuickUtilityTile({
     required this.icon,
     required this.label,
+    required this.countValue,
     required this.subtitle,
     required this.onTap,
     this.highlight = false,
@@ -757,6 +761,7 @@ class _QuickUtilityTile extends StatelessWidget {
 
   final IconData icon;
   final String label;
+  final String countValue;
   final String subtitle;
   final VoidCallback onTap;
   final bool highlight;
@@ -764,61 +769,70 @@ class _QuickUtilityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bgColor = isDanger
-        ? theme.colorScheme.errorContainer
-        : (highlight
-            ? theme.colorScheme.secondaryContainer
-            : theme.colorScheme.surface);
-    final iconColor = isDanger
-        ? theme.colorScheme.error
-        : theme.colorScheme.onSurface;
+    final accent = isDanger
+        ? Theme.of(context).colorScheme.error
+        : (highlight ? AppTheme.lavender : AppTheme.warmBone);
 
     return SpringTap(
       pressedScale: 0.97,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isDanger
-                ? theme.colorScheme.error.withAlpha(70)
-                : theme.colorScheme.outlineVariant,
-          ),
-        ),
-        child: Row(
+      child: BentoSlab(
+        padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+        radius: 26,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: iconColor),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontSize: 13.5,
-                      color: isDanger ? theme.colorScheme.error : null,
+                    style: const TextStyle(
+                      color: AppTheme.warmBone,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
-                  ),
-                ],
+                ),
+                Icon(icon, size: 15, color: accent),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppTheme.warmBone.withValues(alpha: 0.64),
+                fontSize: 11.5,
               ),
             ),
-            Icon(
-              LucideIcons.chevronRight,
-              size: 16,
-              color: theme.textTheme.bodySmall?.color,
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    countValue,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: -0.8,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                Icon(
+                  LucideIcons.arrowUpRight,
+                  size: 16,
+                  color: AppTheme.warmBone.withValues(alpha: 0.66),
+                ),
+              ],
             ),
           ],
         ),

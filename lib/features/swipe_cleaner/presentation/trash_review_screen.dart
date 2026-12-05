@@ -5,15 +5,18 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
 import '../../dashboard/presentation/screenshot_detail_screen.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
 
-/// Trash Saved Review Page displaying all left-swiped screenshots in a visual
+/// Delete Queue Page displaying all left-swiped screenshots in a visual
 /// grid with multi-select Restore or Permanent Device Deletion.
 class TrashReviewScreen extends ConsumerStatefulWidget {
-  const TrashReviewScreen({super.key});
+  const TrashReviewScreen({super.key, this.isEmbeddedTab = false});
+
+  final bool isEmbeddedTab;
 
   @override
   ConsumerState<TrashReviewScreen> createState() => _TrashReviewScreenState();
@@ -73,27 +76,31 @@ class _TrashReviewScreenState extends ConsumerState<TrashReviewScreen> {
           if (items.isEmpty) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.trash2,
-                      size: 48,
-                      color: theme.colorScheme.outline,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Delete Queue is empty',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Swipe left on any screenshot in the Swipe tab to stage its location here.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
+                padding: const EdgeInsets.all(20),
+                child: BentoSlab(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const GestureTrailGraphic(size: 118),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Delete Queue is empty',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppTheme.warmBone,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Swipe left on any screenshot in the Swipe tab to stage its location here.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppTheme.warmBone.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -153,8 +160,14 @@ class _TrashReviewScreenState extends ConsumerState<TrashReviewScreen> {
               ),
               SafeArea(
                 top: false,
+                bottom: !widget.isEmbeddedTab,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    8,
+                    16,
+                    widget.isEmbeddedTab ? 98 : 16,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -279,7 +292,9 @@ class _TrashReviewScreenState extends ConsumerState<TrashReviewScreen> {
           ),
         ),
       );
-      if (deleted.length == targetItems.length) {
+      if (!widget.isEmbeddedTab &&
+          Navigator.of(context).canPop() &&
+          deleted.length == targetItems.length) {
         Navigator.of(context).pop();
       }
     } finally {

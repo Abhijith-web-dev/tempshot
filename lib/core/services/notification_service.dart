@@ -73,12 +73,16 @@ class NotificationService {
       iOS: darwinSettings,
     );
 
-    await _plugin.initialize(
-      settings: initSettings,
-      onDidReceiveNotificationResponse: notificationTapBackground,
-      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
-    );
-    _initialized = true;
+    try {
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: notificationTapBackground,
+        onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+      );
+      _initialized = true;
+    } catch (_) {
+      // Safe fallback if notification channel/icon lookup fails on OEM ROMs.
+    }
   }
 
   Future<void> requestPermissions() async {
@@ -113,24 +117,28 @@ class NotificationService {
         ? '$expiredCount expired screenshots are ready for your 15-second swipe cleanup.'
         : 'Time for your quick evening screenshot check-in.';
 
-    await _plugin.zonedSchedule(
-      id: _digestNotificationId,
-      title: 'tempshot Evening Digest',
-      body: body,
-      scheduledDate: scheduled,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          _digestChannelId,
-          'Evening Swipe Digest',
-          channelDescription: 'Daily reminder to sweep expired screenshots',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
+    try {
+      await _plugin.zonedSchedule(
+        id: _digestNotificationId,
+        title: 'tempshot Evening Digest',
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _digestChannelId,
+            'Evening Swipe Digest',
+            channelDescription: 'Daily reminder to sweep expired screenshots',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(),
         ),
-        iOS: DarwinNotificationDetails(),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } catch (_) {
+      // Never block app launch or worker if OS denies alarm scheduling.
+    }
   }
 
   /// Shows an optional silent heads-up notification with quick actions.

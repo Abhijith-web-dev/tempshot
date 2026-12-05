@@ -18,6 +18,7 @@ class ScanProgress {
     required this.burstDuplicatesFound,
     required this.permissionGranted,
     this.isComplete = false,
+    this.startedAt,
   });
 
   final int processed;
@@ -26,6 +27,36 @@ class ScanProgress {
   final int burstDuplicatesFound;
   final bool permissionGranted;
   final bool isComplete;
+  final DateTime? startedAt;
+
+  double? get fraction =>
+      total > 0 ? (processed / total).clamp(0.0, 1.0) : null;
+
+  /// Estimates remaining wait duration from real throughput once >= 2 items
+  /// and >= 400ms have elapsed.
+  Duration? estimatedRemaining({DateTime? now}) {
+    if (isComplete || total <= 0 || startedAt == null || processed < 2) {
+      return null;
+    }
+    final elapsedMs = (now ?? DateTime.now()).difference(startedAt!).inMilliseconds;
+    if (elapsedMs < 400) return null;
+    final remaining = (total - processed).clamp(0, total);
+    if (remaining == 0) return Duration.zero;
+    final msPerItem = elapsedMs / processed;
+    final estMs = (msPerItem * remaining).round().clamp(1000, 59 * 60 * 1000);
+    return Duration(milliseconds: estMs);
+  }
+
+  String formatEtaLabel({DateTime? now}) {
+    final eta = estimatedRemaining(now: now);
+    if (eta == null) return total > 0 ? 'ESTIMATING' : 'PREPARING';
+    final secs = eta.inSeconds;
+    if (secs <= 0) return 'FINISHING';
+    if (secs < 60) return '~${secs}s LEFT';
+    final mins = secs ~/ 60;
+    final remSecs = secs % 60;
+    return remSecs == 0 ? '~${mins}m LEFT' : '~${mins}m ${remSecs}s LEFT';
+  }
 }
 
 class GalleryService {
@@ -98,12 +129,33 @@ class GalleryService {
         (await _db.getPreference('full_collection_scan_done')) == 'true';
     final allowEarlyStop = !fullRescan && fullScanDone;
 
+    final scanStartedAt = DateTime.now();
+    var lastEmit = scanStartedAt.subtract(const Duration(seconds: 1));
     var processed = 0;
     var newCount = 0;
     var burstCount = 0;
     var consecutiveTrackedPages = 0;
     var completedFullPass = true;
     AssetEntity? previousAsset;
+
+    void emitProgress({bool force = false}) {
+      if (onProgress == null) return;
+      final now = DateTime.now();
+      if (!force && now.difference(lastEmit).inMilliseconds < 120) return;
+      lastEmit = now;
+      onProgress(
+        ScanProgress(
+          processed: processed,
+          total: totalCount,
+          newCount: newCount,
+          burstDuplicatesFound: burstCount,
+          permissionGranted: true,
+          startedAt: scanStartedAt,
+        ),
+      );
+    }
+
+    emitProgress(force: true);
 
     final totalPages = (totalCount / _pageSize).ceil();
     for (var page = 0; page < totalPages; page++) {
@@ -113,13 +165,14 @@ class GalleryService {
       var allAlreadyTracked = true;
       final candidates = <AssetEntity>[];
       for (final asset in assets) {
-        processed++;
         if (existingIds.contains(asset.id)) {
           previousAsset = asset;
+          processed++;
           continue;
         }
         allAlreadyTracked = false;
         if (_shouldSkipBeforeDecode(asset)) {
+          processed++;
           continue;
         }
         candidates.add(asset);
@@ -130,6 +183,7 @@ class GalleryService {
         consecutiveTrackedPages++;
         if (consecutiveTrackedPages >= 2) {
           completedFullPass = false;
+          emitProgress(force: true);
           break;
         }
       } else {
@@ -148,6 +202,7 @@ class GalleryService {
         final results = await Future.wait(
           chunk.map((asset) => _processCandidate(asset, rules)),
         );
+        processed += chunk.length;
 
         final companions = <TrackedScreenshotsCompanion>[];
         for (final item in results) {
@@ -200,19 +255,12 @@ class GalleryService {
           });
         }
 
+        emitProgress();
         // Yield back to UI event loop so scrolling & animations stay fluid.
         await Future<void>.delayed(const Duration(milliseconds: 8));
       }
 
-      onProgress?.call(
-        ScanProgress(
-          processed: processed,
-          total: totalCount,
-          newCount: newCount,
-          burstDuplicatesFound: burstCount,
-          permissionGranted: true,
-        ),
-      );
+      emitProgress(force: true);
     }
 
     if (!screenshotsOnly && completedFullPass) {
@@ -226,6 +274,7 @@ class GalleryService {
       burstDuplicatesFound: burstCount,
       permissionGranted: true,
       isComplete: true,
+      startedAt: scanStartedAt,
     );
     onProgress?.call(summary);
     return summary;
@@ -325,6 +374,23 @@ class GalleryService {
         textLineCount: result.textLineCount,
       );
       if (!confirmedScreenshot) return null;
+
+      // Skip plain photos of people/subjects that contain zero meaningful OCR text.
+      final alnumCount =
+          result.extractedText.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length;
+      final isNoTextSubjectPhoto = alnumCount < 8 &&
+          result.category == ScreenshotCategory.general.id &&
+          (result.onnxScreenLabel == null ||
+              const {
+                'other',
+                'camera',
+                'gallery',
+                'profile',
+                'post',
+                'feed',
+                'streaming',
+              }.contains(result.onnxScreenLabel));
+      if (isNoTextSubjectPhoto) return null;
 
       final fileSize = origFile != null && await origFile.exists()
           ? await origFile.length()

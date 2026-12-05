@@ -52,7 +52,8 @@ class SwipeSessionController extends StateNotifier<SwipeSessionState> {
   final AppDatabase _db;
   final GalleryService _gallery;
 
-  void queueTrash(String assetId) {
+  Future<void> queueTrash(String assetId) async {
+    await _db.updateScreenshotStatus(assetId, ScreenshotStatus.trashQueued);
     if (state.queuedForTrashIds.contains(assetId)) return;
     state = state.copyWith(
       queuedForTrashIds: [...state.queuedForTrashIds, assetId],

@@ -1,24 +1,38 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTheme {
-  static const obsidian = Color(0xFF1C1F21);
-  static const canvasLight = Color(0xFFF5F6F8);
-  static const surfaceLight = Color(0xFFFFFFFF);
-  static const surfaceMutedLight = Color(0xFFECEEF2);
-  static const inkPrimary = Color(0xFF14171A);
-  static const inkSecondary = Color(0xFF6B7280);
-  static const borderHairline = Color(0xFFE6E8EC);
+  // BRIK Notched Deep-Teal & Warm-Bone Bento Design Tokens
+  static const deepTeal = Color(0xFF062124);
+  static const voidTeal = Color(0xFF031618);
+  static const elevatedTeal = Color(0xFF0B2C30);
+  static const borderTeal = Color(0xFF173D42);
+  static const warmBone = Color(0xFFF4F2EC);
+  static const warmBoneMuted = Color(0xFFE7E4DC);
+  static const warmSurface = Color(0xFFFAF8F3);
+  static const lavender = Color(0xFFC7C3F4);
+  static const lavenderMuted = Color(0x33C7C3F4);
 
-  static const canvasDark = Color(0xFF0F1113);
-  static const surfaceDark = Color(0xFF181B1E);
-  static const borderDark = Color(0xFF282C31);
+  // Backwards-compatible aliases mapped to the BRIK palette
+  static const obsidian = deepTeal;
+  static const canvasLight = warmBone;
+  static const surfaceLight = warmSurface;
+  static const surfaceMutedLight = warmBoneMuted;
+  static const inkPrimary = deepTeal;
+  static const inkSecondary = Color(0xFF566B6E);
+  static const borderHairline = Color(0xFFDCD8CE);
+
+  static const canvasDark = voidTeal;
+  static const surfaceDark = elevatedTeal;
+  static const borderDark = borderTeal;
 
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: obsidian,
+      seedColor: deepTeal,
       brightness: Brightness.light,
-      primary: obsidian,
-      onPrimary: Colors.white,
+      primary: deepTeal,
+      onPrimary: warmBone,
+      secondary: lavender,
+      onSecondary: deepTeal,
       surface: surfaceLight,
       onSurface: inkPrimary,
       surfaceContainerHighest: surfaceMutedLight,
@@ -35,10 +49,11 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
+        foregroundColor: inkPrimary,
         titleTextStyle: TextStyle(
           color: inkPrimary,
           fontSize: 18,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           letterSpacing: -0.4,
         ),
       ),
@@ -47,19 +62,21 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(28),
           side: const BorderSide(color: borderHairline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: obsidian,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(0, 52),
-          shape: const StadiumBorder(),
+          backgroundColor: deepTeal,
+          foregroundColor: warmBone,
+          minimumSize: const Size(0, 50),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(
             fontWeight: FontWeight.w600,
-            fontSize: 15,
+            fontSize: 14,
             letterSpacing: -0.2,
           ),
         ),
@@ -69,7 +86,9 @@ abstract final class AppTheme {
           foregroundColor: inkPrimary,
           side: const BorderSide(color: borderHairline),
           minimumSize: const Size(0, 48),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
@@ -77,18 +96,28 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: deepTeal,
+        contentTextStyle: const TextStyle(color: warmBone, fontSize: 13.5),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
     );
   }
 
   static ThemeData dark() {
-    const darkPrimary = Color(0xFFF3F4F6);
+    const darkInkPrimary = warmBone;
+    const darkInkSecondary = Color(0xFF93AEB2);
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: obsidian,
+      seedColor: deepTeal,
       brightness: Brightness.dark,
-      primary: darkPrimary,
-      onPrimary: obsidian,
+      primary: lavender,
+      onPrimary: deepTeal,
+      secondary: lavender,
+      onSecondary: deepTeal,
       surface: surfaceDark,
-      onSurface: const Color(0xFFF3F4F6),
+      onSurface: darkInkPrimary,
+      surfaceContainerHighest: const Color(0xFF10373C),
       outlineVariant: borderDark,
     );
 
@@ -96,19 +125,17 @@ abstract final class AppTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: canvasDark,
-      textTheme: _buildTextTheme(
-        const Color(0xFFF3F4F6),
-        const Color(0xFF9CA3AF),
-      ),
+      textTheme: _buildTextTheme(darkInkPrimary, darkInkSecondary),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
+        foregroundColor: darkInkPrimary,
         titleTextStyle: TextStyle(
-          color: Color(0xFFF3F4F6),
+          color: darkInkPrimary,
           fontSize: 18,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           letterSpacing: -0.4,
         ),
       ),
@@ -117,21 +144,47 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(28),
           side: const BorderSide(color: borderDark),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: darkPrimary,
-          foregroundColor: obsidian,
-          minimumSize: const Size(0, 52),
-          shape: const StadiumBorder(),
+          backgroundColor: lavender,
+          foregroundColor: deepTeal,
+          minimumSize: const Size(0, 50),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(
             fontWeight: FontWeight.w600,
-            fontSize: 15,
+            fontSize: 14,
             letterSpacing: -0.2,
           ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: darkInkPrimary,
+          side: const BorderSide(color: borderDark),
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            letterSpacing: -0.2,
+          ),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: elevatedTeal,
+        contentTextStyle: const TextStyle(color: warmBone, fontSize: 13.5),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: borderDark),
         ),
       ),
     );
@@ -141,19 +194,19 @@ abstract final class AppTheme {
     return TextTheme(
       headlineLarge: TextStyle(
         fontSize: 30,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.8,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -0.9,
         color: primary,
       ),
       headlineSmall: TextStyle(
         fontSize: 22,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         letterSpacing: -0.5,
         color: primary,
       ),
       titleLarge: TextStyle(
         fontSize: 19,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         letterSpacing: -0.4,
         color: primary,
       ),
@@ -177,7 +230,7 @@ abstract final class AppTheme {
       labelLarge: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
+        letterSpacing: -0.1,
         color: primary,
       ),
       labelMedium: TextStyle(
@@ -192,6 +245,8 @@ abstract final class AppTheme {
     switch (category) {
       case 'ephemeral':
         return const Color(0xFFD97706);
+      case 'qr':
+        return const Color(0xFF0EA5E9);
       case 'payment':
         return const Color(0xFF059669);
       case 'bills':
@@ -200,6 +255,8 @@ abstract final class AppTheme {
         return const Color(0xFFE11D48);
       case 'reports':
         return const Color(0xFF4F46E5);
+      case 'timetable':
+        return const Color(0xFF14B8A6);
       case 'ticket':
         return const Color(0xFF2563EB);
       case 'forms':

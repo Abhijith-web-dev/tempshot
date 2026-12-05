@@ -1,33 +1,54 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// Smooth GPU-composited slide + fade route transition honoring reduced motion.
+/// Standardized subtle tactile feedback per Apple Human Interface Guidelines.
+abstract final class MotionHaptics {
+  static void selection() => HapticFeedback.selectionClick();
+  static void light() => HapticFeedback.lightImpact();
+  static void medium() => HapticFeedback.mediumImpact();
+  static void heavy() => HapticFeedback.heavyImpact();
+}
+
+/// Apple HIG-inspired GPU-composited parallax slide + fade transition
+/// honoring `MediaQuery.disableAnimationsOf(context)`.
 class MotionPageRoute<T> extends PageRouteBuilder<T> {
   MotionPageRoute({required WidgetBuilder builder})
       : super(
-          transitionDuration: const Duration(milliseconds: 280),
-          reverseTransitionDuration: const Duration(milliseconds: 220),
+          transitionDuration: const Duration(milliseconds: 320),
+          reverseTransitionDuration: const Duration(milliseconds: 260),
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             if (MediaQuery.disableAnimationsOf(context)) {
               return child;
             }
-            final curved = CurvedAnimation(
+            const appleSpring = Cubic(0.22, 1.0, 0.36, 1.0);
+            final primary = CurvedAnimation(
               parent: animation,
-              curve: Curves.easeOutCubic,
+              curve: appleSpring,
               reverseCurve: Curves.easeInCubic,
             );
+            final secondary = CurvedAnimation(
+              parent: secondaryAnimation,
+              curve: appleSpring,
+            );
             return RepaintBoundary(
-              child: FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0.05, 0.0),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: child,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset.zero,
+                  end: const Offset(-0.08, 0.0),
+                ).animate(secondary),
+                child: FadeTransition(
+                  opacity: Tween<double>(begin: 0.72, end: 1.0).animate(primary),
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.14, 0.0),
+                      end: Offset.zero,
+                    ).animate(primary),
+                    child: child,
+                  ),
                 ),
               ),
             );
@@ -35,18 +56,20 @@ class MotionPageRoute<T> extends PageRouteBuilder<T> {
         );
 }
 
-/// Tactile press-bounce micro-interaction isolated to its own repaint layer.
+/// Tactile press-bounce micro-interaction with optional HIG light haptic.
 class SpringTap extends StatefulWidget {
   const SpringTap({
     super.key,
     required this.child,
     this.onTap,
     this.pressedScale = 0.96,
+    this.enableHaptics = true,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final double pressedScale;
+  final bool enableHaptics;
 
   @override
   State<SpringTap> createState() => _SpringTapState();
@@ -60,9 +83,12 @@ class _SpringTapState extends State<SpringTap> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null || reduceMotion
+      onTapDown: widget.onTap == null
           ? null
-          : (_) => setState(() => _pressed = true),
+          : (_) {
+              if (widget.enableHaptics) MotionHaptics.light();
+              if (!reduceMotion) setState(() => _pressed = true);
+            },
       onTapUp: widget.onTap == null || reduceMotion
           ? null
           : (_) => setState(() => _pressed = false),
@@ -75,7 +101,7 @@ class _SpringTapState extends State<SpringTap> {
           scale: (!reduceMotion && _pressed) ? widget.pressedScale : 1.0,
           duration: reduceMotion
               ? Duration.zero
-              : Duration(milliseconds: _pressed ? 100 : 200),
+              : Duration(milliseconds: _pressed ? 95 : 220),
           curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
           child: widget.child,
         ),

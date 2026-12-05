@@ -23,13 +23,13 @@ void main() {
       expect(result.ttl, const Duration(hours: 12));
     });
 
-    test('classifies QR image label as ephemeral even without text', () {
+    test('classifies QR image label as qr even without text', () {
       final result = OcrClassifierService.classifyText(
         '',
         imageLabels: ['qr code'],
       );
-      expect(result.category, ScreenshotCategory.ephemeral.id);
-      expect(result.ttl, const Duration(hours: 12));
+      expect(result.category, ScreenshotCategory.qr.id);
+      expect(result.ttl, const Duration(hours: 72));
     });
 
     test('classifies UPI payment receipts as payment (7d)', () {
@@ -406,6 +406,46 @@ void main() {
       expect(clusters.length, 1);
       expect(clusters.first.keeper.assetId, 'dup-kept');
       expect(clusters.first.copies.map((e) => e.assetId), ['dup-near']);
+    });
+
+    test('classifies QR codes & timetables cleanly and skips no-text person/subject photos',
+        () {
+      final upiQr = OcrClassifierService.classifyText(
+        'Scan & Pay using UPI\nGPay Merchant QR Code\nmerchant@okaxis',
+        onnxScreenLabel: 'finances',
+        onnxScreenConfidence: 0.85,
+      );
+      expect(upiQr.category, ScreenshotCategory.qr.id);
+
+      final schedule = OcrClassifierService.classifyText(
+        'Semester IV Class Timetable\nMonday 09:00 - 10:00 Algorithms\nTuesday 10:30 - 11:30 DBMS\nWednesday Lab\nThursday Networks',
+        onnxScreenLabel: 'notes',
+        onnxScreenConfidence: 0.80,
+      );
+      expect(schedule.category, ScreenshotCategory.timetable.id);
+
+      final strippedPersonPhoto = OcrClassifierService.isLikelyScreenshot(
+        relativePath: 'WhatsApp/Media/WhatsApp Images/',
+        title: 'IMG-20261205-WA0021.jpg',
+        width: 1080,
+        height: 1920,
+        hasCameraExif: false,
+        onnxScreenLabel: 'gallery',
+        onnxScreenConfidence: 0.85,
+        ocrText: '',
+      );
+      expect(strippedPersonPhoto, isFalse);
+
+      final screenshotOfBlankPhoto = OcrClassifierService.isLikelyScreenshot(
+        relativePath: 'Pictures/Screenshots/',
+        title: 'Screenshot_20261205.png',
+        width: 1080,
+        height: 2400,
+        onnxScreenLabel: 'camera',
+        onnxScreenConfidence: 0.82,
+        ocrText: '',
+      );
+      expect(screenshotOfBlankPhoto, isFalse);
     });
   });
 }

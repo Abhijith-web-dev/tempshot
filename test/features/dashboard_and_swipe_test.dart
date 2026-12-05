@@ -6,14 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tempshot/app.dart';
 import 'package:tempshot/core/constants/classification_rules.dart';
 import 'package:tempshot/core/database/app_database.dart';
+import 'package:tempshot/core/services/app_update_service.dart';
 import 'package:tempshot/core/services/gallery_service.dart';
 import 'package:tempshot/core/services/ocr_classifier_service.dart';
+import 'package:tempshot/core/widgets/bento_ui.dart';
 import 'package:tempshot/features/categories/presentation/category_detail_screen.dart';
 import 'package:tempshot/features/categories/presentation/category_split_screen.dart';
 import 'package:tempshot/features/dashboard/presentation/home_screen.dart';
+import 'package:tempshot/features/dashboard/presentation/widgets/scan_progress_card.dart';
 import 'package:tempshot/features/dashboard/providers/screenshot_list_provider.dart';
 import 'package:tempshot/features/search/presentation/ocr_search_screen.dart';
+import 'package:tempshot/features/settings/providers/app_update_provider.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/duplicate_cleaner_screen.dart';
+import 'package:tempshot/features/swipe_cleaner/presentation/swipe_digest_screen.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/tinder_swipe_screen.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/trash_review_screen.dart';
 
@@ -151,6 +156,15 @@ void main() {
     expect(find.text(ScreenshotCategory.social.label), findsOneWidget);
     expect(find.text(ScreenshotCategory.bills.label), findsNothing);
 
+    // Filter to Schedules & QR tab section
+    final schedTab = find.text('Schedules & QR');
+    await tester.ensureVisible(schedTab);
+    await tester.tap(schedTab);
+    await tester.pumpAndSettle();
+    expect(find.text(ScreenshotCategory.qr.label), findsOneWidget);
+    expect(find.text(ScreenshotCategory.timetable.label), findsOneWidget);
+    expect(find.text(ScreenshotCategory.bills.label), findsNothing);
+
     final allTab = find.text('All Buckets');
     await tester.ensureVisible(allTab);
     await tester.tap(allTab);
@@ -178,6 +192,7 @@ void main() {
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           galleryServiceProvider.overrideWithValue(noopGallery),
+          appUpdateServiceProvider.overrideWithValue(_NoopUpdateService()),
         ],
         child: const TempshotApp(),
       ),
@@ -186,9 +201,15 @@ void main() {
 
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Swipe'), findsOneWidget);
+    expect(find.text('Queue'), findsOneWidget);
     expect(find.text('Split'), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Rules'), findsOneWidget);
+
+    await tester.tap(find.text('Queue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrashReviewScreen), findsOneWidget);
+    expect(find.text('Delete Queue (0)'), findsOneWidget);
 
     await tester.tap(find.text('Split'));
     await tester.pumpAndSettle();
@@ -347,6 +368,7 @@ void main() {
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           galleryServiceProvider.overrideWithValue(noopGallery),
+          appUpdateServiceProvider.overrideWithValue(_NoopUpdateService()),
         ],
         child: const TempshotApp(),
       ),
@@ -370,7 +392,7 @@ void main() {
     final row = await db.getByAssetId('d2');
     expect(row?.status, ScreenshotStatus.trashQueued);
 
-    // Pop back to Home, verify Delete Queue page & Swipe tab also render cleanly at 320px
+    // Pop back to Home, switch to Queue bottom tab & Swipe tab cleanly at 320px
     Navigator.of(tester.element(find.byType(DuplicateCleanerScreen))).pop();
     await tester.pumpAndSettle();
 
@@ -378,9 +400,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TrashReviewScreen), findsOneWidget);
     expect(find.text('Delete Queue (1)'), findsOneWidget);
-
-    Navigator.of(tester.element(find.byType(TrashReviewScreen))).pop();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Swipe'));
     await tester.pumpAndSettle();
@@ -437,6 +456,165 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('SwipeDigestScreen left-swipe stages items into unified Queue',
+      (tester) async {
+    final now = DateTime.now();
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'sd1',
+        filePath: const Value('/Pictures/Screenshots/sd1.png'),
+        category: ScreenshotCategory.qr.id,
+        capturedAt: now.subtract(const Duration(days: 5)),
+        expiresAt: Value(now.subtract(const Duration(hours: 2))),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: SwipeDigestScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Trash'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Digest Complete'), findsOneWidget);
+    expect(find.text('Open Delete Queue (1)'), findsOneWidget);
+
+    final row = await db.getByAssetId('sd1');
+    expect(row?.status, ScreenshotStatus.trashQueued);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Bento HomeScreen and floating pill navbar fit 320px at 1.25x',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final noopGallery = _NoopGalleryService(
+      database: db,
+      classifier: OcrClassifierService(),
+    );
+
+    final now = DateTime.now();
+    await db.upsertScreenshot(
+      TrackedScreenshotsCompanion.insert(
+        assetId: 'bento_1',
+        filePath: const Value('/Pictures/Screenshots/bento_1.png'),
+        category: ScreenshotCategory.payment.id,
+        fileSizeBytes: const Value(2 * 1024 * 1024),
+        capturedAt: now,
+        expiresAt: Value(now.subtract(const Duration(hours: 1))),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          galleryServiceProvider.overrideWithValue(noopGallery),
+          appUpdateServiceProvider.overrideWithValue(_NoopUpdateService()),
+        ],
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(1.25),
+          ),
+          child: TempshotApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('tempshot'), findsOneWidget);
+    expect(find.text('Storage Reclaimed'), findsOneWidget);
+    expect(find.text('Swipe Digest (1)'), findsOneWidget);
+    expect(find.text('Duplicates'), findsOneWidget);
+    expect(find.text('Delete Queue'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('ScanProgressCard displays segmented bar loading UI and ETA',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final started = DateTime.now().subtract(const Duration(seconds: 10));
+    final progress = ScanProgress(
+      processed: 40,
+      total: 100,
+      newCount: 12,
+      burstDuplicatesFound: 2,
+      permissionGranted: true,
+      startedAt: started,
+    );
+
+    expect(progress.fraction, closeTo(0.4, 0.001));
+    final eta = progress.estimatedRemaining(
+      now: started.add(const Duration(seconds: 10)),
+    );
+    expect(eta?.inSeconds, 15);
+    expect(
+      progress.formatEtaLabel(now: started.add(const Duration(seconds: 10))),
+      '~15s LEFT',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(1.25),
+          ),
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: ScanProgressCard(progress: progress),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 260));
+
+    expect(find.text('Scanning Screenshots'), findsOneWidget);
+    expect(find.text('40%'), findsOneWidget);
+    expect(find.text('40 / 100 checked • 12 added'), findsOneWidget);
+    expect(find.text('WAIT TIME'), findsOneWidget);
+    expect(find.byType(SegmentedMeter), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+class _NoopUpdateService extends AppUpdateService {
+  @override
+  Future<InstalledAppInfo> readInstalledInfo() async => const InstalledAppInfo(
+        version: '1.0.1',
+        buildNumber: 2,
+        supportedAbis: ['arm64-v8a'],
+      );
+
+  @override
+  Future<UpdateCheckResult> checkForUpdate() async => const UpdateCheckResult(
+        installed: InstalledAppInfo(
+          version: '1.0.1',
+          buildNumber: 2,
+          supportedAbis: ['arm64-v8a'],
+        ),
+        latest: null,
+        updateAvailable: false,
+      );
 }
 
 class _NoopGalleryService extends GalleryService {

@@ -9,7 +9,9 @@ import 'features/dashboard/presentation/home_screen.dart';
 import 'features/dashboard/providers/screenshot_list_provider.dart';
 import 'features/search/presentation/ocr_search_screen.dart';
 import 'features/settings/presentation/ttl_rules_screen.dart';
+import 'features/settings/providers/app_update_provider.dart';
 import 'features/swipe_cleaner/presentation/tinder_swipe_screen.dart';
+import 'features/swipe_cleaner/presentation/trash_review_screen.dart';
 
 class TempshotApp extends ConsumerWidget {
   const TempshotApp({super.key});
@@ -39,6 +41,7 @@ class _MainShellState extends ConsumerState<_MainShell> {
   static const _screens = [
     HomeScreen(key: ValueKey('tab_home')),
     TinderSwipeScreen(key: ValueKey('tab_swipe')),
+    TrashReviewScreen(key: ValueKey('tab_queue'), isEmbeddedTab: true),
     CategorySplitScreen(key: ValueKey('tab_split')),
     OcrSearchScreen(key: ValueKey('tab_search')),
     TtlRulesScreen(key: ValueKey('tab_rules')),
@@ -49,12 +52,15 @@ class _MainShellState extends ConsumerState<_MainShell> {
     super.initState();
     Future.microtask(() {
       ref.read(scanControllerProvider.notifier).runInitialScanIfNeeded();
+      ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final index = ref.watch(activeTabIndexProvider);
+    final queueCount =
+        ref.watch(trashQueueSummariesProvider).valueOrNull?.length ?? 0;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
@@ -85,6 +91,7 @@ class _MainShellState extends ConsumerState<_MainShell> {
       bottomNavigationBar: RepaintBoundary(
         child: _FloatingPillNavBar(
           selectedIndex: index,
+          queueCount: queueCount,
           onSelected: (i) => ref.read(activeTabIndexProvider.notifier).state = i,
         ),
       ),
@@ -95,15 +102,18 @@ class _MainShellState extends ConsumerState<_MainShell> {
 class _FloatingPillNavBar extends StatelessWidget {
   const _FloatingPillNavBar({
     required this.selectedIndex,
+    required this.queueCount,
     required this.onSelected,
   });
 
   final int selectedIndex;
+  final int queueCount;
   final ValueChanged<int> onSelected;
 
   static const _items = [
     (icon: LucideIcons.home, label: 'Home'),
     (icon: LucideIcons.flame, label: 'Swipe'),
+    (icon: LucideIcons.trash2, label: 'Queue'),
     (icon: LucideIcons.layoutGrid, label: 'Split'),
     (icon: LucideIcons.search, label: 'Search'),
     (icon: LucideIcons.slidersHorizontal, label: 'Rules'),
@@ -112,38 +122,74 @@ class _FloatingPillNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barColor = isDark ? const Color(0xFF23272B) : AppTheme.obsidian;
+    final barColor = isDark ? AppTheme.elevatedTeal : AppTheme.deepTeal;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final alignX = -1.0 + (2.0 * selectedIndex / (_items.length - 1));
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          decoration: BoxDecoration(
-            color: barColor,
-            borderRadius: BorderRadius.circular(38),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(isDark ? 70 : 42),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: RepaintBoundary(
+          child: Container(
+            height: 68,
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(36),
+              border: Border.all(
+                color: isDark ? AppTheme.borderTeal : Colors.transparent,
               ),
-            ],
-          ),
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: _FloatingNavItem(
-                    icon: _items[i].icon,
-                    label: _items[i].label,
-                    selected: i == selectedIndex,
-                    onTap: () => onSelected(i),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.voidTeal.withAlpha(isDark ? 90 : 48),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                // Design Spell gliding active pill indicator
+                AnimatedAlign(
+                  alignment: Alignment(alignX, 0),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / _items.length,
+                    heightFactor: 1.0,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.lavender,
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
                   ),
                 ),
-            ],
+                Row(
+                  children: [
+                    for (var i = 0; i < _items.length; i++)
+                      Expanded(
+                        child: _FloatingNavItem(
+                          icon: _items[i].icon,
+                          label: _items[i].label,
+                          selected: i == selectedIndex,
+                          badgeCount: i == 2 ? queueCount : 0,
+                          onTap: () {
+                            if (i != selectedIndex) {
+                              MotionHaptics.selection();
+                            }
+                            onSelected(i);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -156,50 +202,83 @@ class _FloatingNavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.selected,
+    this.badgeCount = 0,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
+  final int badgeCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final fg = selected
+        ? AppTheme.deepTeal
+        : AppTheme.warmBone.withValues(alpha: 0.72);
     return SpringTap(
       pressedScale: 0.92,
+      enableHaptics: false,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? AppTheme.obsidian : Colors.white70,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  letterSpacing: -0.2,
-                  color: selected ? AppTheme.obsidian : Colors.white70,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(icon, size: 18, color: fg),
+                    if (badgeCount > 0)
+                      Positioned(
+                        right: -7,
+                        top: -4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppTheme.deepTeal
+                                : Theme.of(context).colorScheme.error,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            badgeCount > 99 ? '99+' : '$badgeCount',
+                            style: TextStyle(
+                              color: selected
+                                  ? AppTheme.warmBone
+                                  : Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    letterSpacing: -0.2,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -5,6 +5,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/services/ocr_classifier_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
 import '../../dashboard/presentation/screenshot_detail_screen.dart';
@@ -133,35 +135,43 @@ class _DuplicateCleanerScreenState
           if (clusters.isEmpty) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.checkCircle2,
-                      size: 52,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No duplicate images found',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Run Fast Hash Scan to index any older screenshots for exact & near-identical visual matching.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _isIndexing ? null : () => _indexHashes(),
-                      icon: const Icon(LucideIcons.sparkles, size: 17),
-                      label: Text(
-                        _isIndexing ? 'Indexing...' : 'Fast Hash Scan',
+                padding: const EdgeInsets.all(20),
+                child: BentoSlab(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const GestureTrailGraphic(size: 118),
+                      const SizedBox(height: 14),
+                      Text(
+                        'No duplicate images found',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppTheme.warmBone,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        'Run Fast Hash Scan to index any older screenshots for exact & near-identical visual matching.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppTheme.warmBone.withValues(alpha: 0.72),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.lavender,
+                          foregroundColor: AppTheme.deepTeal,
+                        ),
+                        onPressed: _isIndexing ? null : () => _indexHashes(),
+                        icon: const Icon(LucideIcons.sparkles, size: 17),
+                        label: Text(
+                          _isIndexing ? 'Indexing...' : 'Fast Hash Scan',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -178,26 +188,34 @@ class _DuplicateCleanerScreenState
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.layers, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${clusters.length} duplicate groups • $totalExtraMb MB reclaimable',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge,
+                child: BentoSlab(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  radius: 22,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.layers,
+                        size: 19,
+                        color: AppTheme.lavender,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${clusters.length} duplicate groups • $totalExtraMb MB reclaimable',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: AppTheme.warmBone,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      const LavenderPillBadge(label: 'dHASH'),
+                    ],
                   ),
                 ),
               ),

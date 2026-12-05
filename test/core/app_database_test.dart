@@ -18,8 +18,10 @@ void main() {
   test('seeds default category rules on creation', () async {
     final rules = await db.getCategoryRulesMap();
     expect(rules.length, ScreenshotCategory.values.length);
-    expect(rules.length, 17);
+    expect(rules.length, 19);
     expect(rules['ephemeral']?.defaultTtlHours, 12);
+    expect(rules['qr']?.defaultTtlHours, 24 * 3);
+    expect(rules['timetable']?.defaultTtlHours, 24 * 30);
     expect(rules['notes']?.defaultTtlHours, 24 * 14);
     expect(rules['social']?.defaultTtlHours, 72);
     expect(rules['greetings']?.defaultTtlHours, 24);

@@ -1,0 +1,141 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tempshot/core/database/app_database.dart';
+import 'package:tempshot/core/services/app_update_service.dart';
+import 'package:tempshot/features/dashboard/providers/screenshot_list_provider.dart';
+import 'package:tempshot/features/settings/presentation/widgets/update_banner_card.dart';
+import 'package:tempshot/features/settings/providers/app_update_provider.dart';
+
+void main() {
+  test('AppUpdateService.isNewerVersion compares semver tags and build numbers',
+      () {
+    expect(
+      AppUpdateService.isNewerVersion(
+        remoteVersion: 'v1.0.2',
+        localVersion: '1.0.1',
+      ),
+      isTrue,
+    );
+    expect(
+      AppUpdateService.isNewerVersion(
+        remoteVersion: '1.1.0',
+        localVersion: '1.0.9',
+      ),
+      isTrue,
+    );
+    expect(
+      AppUpdateService.isNewerVersion(
+        remoteVersion: '1.0.1',
+        localVersion: '1.0.1',
+        remoteBuild: 3,
+        localBuild: 2,
+      ),
+      isTrue,
+    );
+    expect(
+      AppUpdateService.isNewerVersion(
+        remoteVersion: '1.0.1',
+        localVersion: '1.0.1',
+        remoteBuild: 2,
+        localBuild: 2,
+      ),
+      isFalse,
+    );
+  });
+
+  test('AppUpdateService.selectApkUrlForAbis picks device ABI APK first', () {
+    const apks = {
+      'arm64-v8a': 'https://example.com/arm64.apk',
+      'armeabi-v7a': 'https://example.com/armv7.apk',
+      'x86_64': 'https://example.com/x86_64.apk',
+    };
+    expect(
+      AppUpdateService.selectApkUrlForAbis(apks, ['arm64-v8a', 'armeabi-v7a']),
+      'https://example.com/arm64.apk',
+    );
+    expect(
+      AppUpdateService.selectApkUrlForAbis(apks, ['x86_64']),
+      'https://example.com/x86_64.apk',
+    );
+  });
+
+  testWidgets('SystemUpdateCard displays GitHub update banner at 320px 1.25x',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final fakeService = _FakeUpdateService(
+      result: const UpdateCheckResult(
+        installed: InstalledAppInfo(
+          version: '1.0.1',
+          buildNumber: 2,
+          supportedAbis: ['arm64-v8a'],
+        ),
+        latest: UpdateReleaseInfo(
+          version: '1.0.2',
+          buildNumber: 3,
+          tag: 'v1.0.2',
+          notes: 'Faster OCR & stability fixes.',
+          apkUrl: 'https://example.com/arm64.apk',
+          htmlUrl: 'https://github.com/Abhijith-web-dev/tempshot/releases',
+        ),
+        updateAvailable: true,
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        appUpdateServiceProvider.overrideWithValue(fakeService),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.25),
+            ),
+            child: Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(16),
+                child: SystemUpdateCard(compactBanner: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update Available • v1.0.2'), findsOneWidget);
+    expect(find.text('Update Now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+}
+
+class _FakeUpdateService extends AppUpdateService {
+  _FakeUpdateService({required this.result});
+
+  final UpdateCheckResult result;
+
+  @override
+  Future<InstalledAppInfo> readInstalledInfo() async => result.installed;
+
+  @override
+  Future<UpdateCheckResult> checkForUpdate() async => result;
+}

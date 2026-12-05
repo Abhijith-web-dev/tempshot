@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/bento_ui.dart';
+import '../../../../core/widgets/motion_kit.dart';
+import '../../providers/app_update_provider.dart';
+
+/// Compact BRIK Bento System Update card shared by HomeScreen banner and Rules tab.
+class SystemUpdateCard extends ConsumerWidget {
+  const SystemUpdateCard({
+    super.key,
+    this.compactBanner = false,
+  });
+
+  final bool compactBanner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(appUpdateProvider);
+    final controller = ref.read(appUpdateProvider.notifier);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final release = update.release;
+
+    if (compactBanner && !update.showHomeBanner) {
+      return const SizedBox.shrink();
+    }
+
+    final isDownloading = update.status == AppUpdateStatus.downloading;
+    final isChecking = update.status == AppUpdateStatus.checking;
+    final pctInt = (update.downloadProgress * 100).round().clamp(0, 100);
+
+    final badgeLabel = switch (update.status) {
+      AppUpdateStatus.available => 'v${release?.version ?? ''} READY',
+      AppUpdateStatus.downloading => '$pctInt% DOWNLOAD',
+      AppUpdateStatus.readyToInstall => 'INSTALL READY',
+      AppUpdateStatus.needsPermission => 'ALLOW INSTALL',
+      AppUpdateStatus.checking => 'CHECKING',
+      AppUpdateStatus.upToDate => 'UP TO DATE',
+      AppUpdateStatus.error => 'OFFLINE',
+      AppUpdateStatus.idle => 'v${update.installed.version}',
+    };
+
+    final titleText = switch (update.status) {
+      AppUpdateStatus.available => 'Update Available • v${release?.version ?? ''}',
+      AppUpdateStatus.downloading => 'Downloading Update',
+      AppUpdateStatus.readyToInstall => 'Update Ready to Install',
+      AppUpdateStatus.needsPermission => 'Allow App Installs',
+      AppUpdateStatus.checking => 'Checking GitHub Releases...',
+      AppUpdateStatus.upToDate => 'tempshot is Up to Date',
+      AppUpdateStatus.error => 'System Update Check Failed',
+      AppUpdateStatus.idle => 'System Update',
+    };
+
+    final subtitleText = switch (update.status) {
+      AppUpdateStatus.available => release != null && release.notes.isNotEmpty
+          ? release.notes
+          : 'New release ready from GitHub (${update.installed.supportedAbis.first})',
+      AppUpdateStatus.downloading => update.totalBytes > 0
+          ? '${_fmtMb(update.receivedBytes)} / ${_fmtMb(update.totalBytes)} MB'
+          : '${_fmtMb(update.receivedBytes)} MB downloaded',
+      AppUpdateStatus.needsPermission =>
+        'Enable "Install unknown apps" for tempshot, then tap Install.',
+      AppUpdateStatus.readyToInstall =>
+        'Tap Install to finish updating to v${release?.version ?? ''}.',
+      AppUpdateStatus.upToDate =>
+        'Installed v${update.installed.version} (+${update.installed.buildNumber})',
+      AppUpdateStatus.error =>
+        update.errorMessage ?? 'Unable to reach GitHub releases.',
+      _ =>
+        'Installed v${update.installed.version} (+${update.installed.buildNumber})',
+    };
+
+    final card = RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BentoSlab(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.sparkles,
+                      size: 16,
+                      color: AppTheme.lavender,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        titleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppTheme.warmBone,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      flex: 0,
+                      child: LavenderPillBadge(
+                        label: badgeLabel,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                      ),
+                    ),
+                    if (compactBanner && !isDownloading) ...[
+                      const SizedBox(width: 4),
+                      SpringTap(
+                        onTap: controller.dismissBanner,
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: AppTheme.warmBone.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            LucideIcons.x,
+                            size: 13,
+                            color: AppTheme.warmBone,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitleText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppTheme.warmBone.withValues(alpha: 0.7),
+                  ),
+                ),
+                if (isDownloading) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Text(
+                        '$pctInt%',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppTheme.warmBone,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SegmentedMeter(
+                          progress: update.downloadProgress,
+                          segments: 14,
+                          height: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    if (update.status == AppUpdateStatus.available)
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.lavender,
+                            foregroundColor: AppTheme.deepTeal,
+                          ),
+                          onPressed: controller.downloadAndInstall,
+                          icon: const Icon(LucideIcons.download, size: 17),
+                          label: const Text('Update Now'),
+                        ),
+                      )
+                    else if (update.status == AppUpdateStatus.readyToInstall ||
+                        update.status == AppUpdateStatus.needsPermission)
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.lavender,
+                            foregroundColor: AppTheme.deepTeal,
+                          ),
+                          onPressed: controller.retryInstall,
+                          icon: const Icon(LucideIcons.packageCheck, size: 17),
+                          label: const Text('Install Update'),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.lavender,
+                            foregroundColor: AppTheme.deepTeal,
+                          ),
+                          onPressed: isChecking || isDownloading
+                              ? null
+                              : () => controller.checkForUpdates(),
+                          icon: isChecking
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppTheme.deepTeal,
+                                  ),
+                                )
+                              : const Icon(LucideIcons.refreshCw, size: 16),
+                          label: Text(
+                            isChecking
+                                ? 'Checking GitHub...'
+                                : (isDownloading
+                                    ? 'Downloading...'
+                                    : 'Check for Updates'),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (!compactBanner) ...[
+            const BentoNotchDivider(),
+            BentoSlab(
+              dark: false,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: SwitchListTile(
+                secondary: Icon(
+                  LucideIcons.github,
+                  color: isDark ? AppTheme.lavender : AppTheme.deepTeal,
+                ),
+                title: const Text('Auto-Check GitHub Updates'),
+                subtitle: const Text(
+                  'Check Abhijith-web-dev/tempshot automatically on launch',
+                ),
+                value: update.autoCheckEnabled,
+                onChanged: (v) {
+                  MotionHaptics.selection();
+                  controller.setAutoCheckEnabled(v);
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return compactBanner
+        ? Padding(padding: const EdgeInsets.only(bottom: 10), child: card)
+        : card;
+  }
+
+  static String _fmtMb(int bytes) =>
+      (bytes / (1024 * 1024)).toStringAsFixed(1);
+}

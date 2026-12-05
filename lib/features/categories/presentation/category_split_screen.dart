@@ -5,6 +5,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
 import '../../swipe_cleaner/presentation/swipe_digest_screen.dart';
@@ -57,6 +58,13 @@ class _CategorySplitScreenState extends ConsumerState<CategorySplitScreen> {
                     c == ScreenshotCategory.posters ||
                     c == ScreenshotCategory.social;
               }
+              if (_viewFilter == 'schedules_qr') {
+                return c == ScreenshotCategory.qr ||
+                    c == ScreenshotCategory.timetable ||
+                    c == ScreenshotCategory.ticket ||
+                    c == ScreenshotCategory.maps ||
+                    c == ScreenshotCategory.ephemeral;
+              }
               if (_viewFilter == 'expired') {
                 return (statsMap[c.id]?.expiredCount ?? 0) > 0;
               }
@@ -71,19 +79,43 @@ class _CategorySplitScreenState extends ConsumerState<CategorySplitScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
               children: [
-                Center(
-                  child: Column(
+                BentoSlab(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                  child: Row(
                     children: [
-                      Text('tempshot Split', style: theme.textTheme.titleLarge),
-                      const SizedBox(height: 2),
-                      Text(
-                        'ONNX visual + OCR smart buckets',
-                        style: theme.textTheme.bodySmall,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'tempshot Split',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: AppTheme.warmBone,
+                                fontSize: 21,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'ONNX visual + OCR smart buckets',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppTheme.warmBone.withValues(alpha: 0.68),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      LavenderPillBadge(
+                        label: '${ScreenshotCategory.values.length} BUCKETS',
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -112,6 +144,13 @@ class _CategorySplitScreenState extends ConsumerState<CategorySplitScreen> {
                         selected: _viewFilter == 'social_wishes',
                         onTap: () =>
                             setState(() => _viewFilter = 'social_wishes'),
+                      ),
+                      const SizedBox(width: 8),
+                      _SplitTabPill(
+                        label: 'Schedules & QR',
+                        selected: _viewFilter == 'schedules_qr',
+                        onTap: () =>
+                            setState(() => _viewFilter = 'schedules_qr'),
                       ),
                       const SizedBox(width: 8),
                       _SplitTabPill(
@@ -253,19 +292,26 @@ class _SplitTabPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return SpringTap(
       pressedScale: 0.94,
-      onTap: onTap,
+      enableHaptics: false,
+      onTap: () {
+        MotionHaptics.selection();
+        onTap();
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.obsidian : theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
+          color: selected
+              ? (isDark ? AppTheme.lavender : AppTheme.deepTeal)
+              : theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? AppTheme.obsidian
+                ? Colors.transparent
                 : theme.colorScheme.outlineVariant,
           ),
         ),
@@ -274,7 +320,9 @@ class _SplitTabPill extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : theme.colorScheme.onSurface,
+            color: selected
+                ? (isDark ? AppTheme.deepTeal : AppTheme.warmBone)
+                : theme.colorScheme.onSurface,
           ),
         ),
       ),
@@ -296,69 +344,91 @@ class _PaymentSpotlightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = AppTheme.categoryColor(ScreenshotCategory.payment.id);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: color.withAlpha(26),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(LucideIcons.receipt, color: color, size: 22),
+    return BentoSlab(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppTheme.lavender.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Payments & Receipts',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                child: const Icon(
+                  LucideIcons.receipt,
+                  color: AppTheme.lavender,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Payments & Receipts',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: AppTheme.warmBone,
+                        fontWeight: FontWeight.w600,
                       ),
-                      Text(
-                        '${stat.totalCount} items • ${_formatMb(stat.totalBytes)}',
-                        style: theme.textTheme.bodySmall,
+                    ),
+                    Text(
+                      '${stat.totalCount} items • ${_formatMb(stat.totalBytes)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppTheme.warmBone.withValues(alpha: 0.72),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Auto-detected UPI, GPay, PhonePe, and invoice captures with extracted amounts & merchants.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppTheme.warmBone.withValues(alpha: 0.74),
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.lavender,
+                    foregroundColor: AppTheme.deepTeal,
+                  ),
+                  onPressed: onSeparateAlbum,
+                  icon: const Icon(LucideIcons.folderOutput, size: 17),
+                  label: const Text('Split to Album'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.warmBone,
+                  side: BorderSide(
+                    color: AppTheme.warmBone.withValues(alpha: 0.28),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Auto-detected UPI, GPay, PhonePe, and invoice captures with extracted amounts & merchants.',
-              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onSeparateAlbum,
-                    icon: const Icon(LucideIcons.folderOutput, size: 17),
-                    label: const Text('Split to Album'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton(
-                  onPressed: onOpenDetail,
-                  child: const Text('View All'),
-                ),
-              ],
-            ),
-          ],
-        ),
+                onPressed: onOpenDetail,
+                child: const Text('View All'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -473,6 +543,8 @@ class _ExpandableCategoryCard extends StatelessWidget {
   static IconData _iconForCategory(ScreenshotCategory category) {
     switch (category) {
       case ScreenshotCategory.ephemeral:
+        return LucideIcons.clock;
+      case ScreenshotCategory.qr:
         return LucideIcons.qrCode;
       case ScreenshotCategory.payment:
         return LucideIcons.receipt;
@@ -482,6 +554,8 @@ class _ExpandableCategoryCard extends StatelessWidget {
         return LucideIcons.heartPulse;
       case ScreenshotCategory.reports:
         return LucideIcons.barChart3;
+      case ScreenshotCategory.timetable:
+        return LucideIcons.calendar;
       case ScreenshotCategory.ticket:
         return LucideIcons.ticket;
       case ScreenshotCategory.forms:

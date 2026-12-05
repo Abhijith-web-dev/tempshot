@@ -7,6 +7,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
@@ -79,73 +80,91 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Swipe',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.headlineLarge,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SpringTap(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MotionPageRoute<void>(
-                              builder: (_) => const TrashReviewScreen(),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: trashQueue.isEmpty
-                                ? theme.colorScheme.surface
-                                : theme.colorScheme.errorContainer,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: trashQueue.isEmpty
-                                  ? theme.colorScheme.outlineVariant
-                                  : theme.colorScheme.error.withAlpha(80),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                  BentoSlab(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                LucideIcons.trash2,
-                                size: 15,
-                                color: trashQueue.isEmpty
-                                    ? theme.colorScheme.onSurface
-                                    : theme.colorScheme.error,
-                              ),
-                              const SizedBox(width: 5),
                               Text(
-                                'Queue (${trashQueue.length})',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                  color: trashQueue.isEmpty
-                                      ? theme.colorScheme.onSurface
-                                      : theme.colorScheme.error,
+                                'Swipe',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: AppTheme.warmBone,
+                                  fontSize: 22,
+                                ),
+                              ),
+                              Text(
+                                'Fast gesture cleanup deck',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color:
+                                      AppTheme.warmBone.withValues(alpha: 0.66),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        SpringTap(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MotionPageRoute<void>(
+                                builder: (_) => const TrashReviewScreen(),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: trashQueue.isEmpty
+                                  ? AppTheme.lavender
+                                  : theme.colorScheme.errorContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.trash2,
+                                  size: 14,
+                                  color: trashQueue.isEmpty
+                                      ? AppTheme.deepTeal
+                                      : theme.colorScheme.error,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Queue (${trashQueue.length})',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: trashQueue.isEmpty
+                                        ? AppTheme.deepTeal
+                                        : theme.colorScheme.error,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -181,23 +200,34 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: dupCount > 0
-                                  ? theme.colorScheme.secondaryContainer
+                                  ? AppTheme.lavender
                                   : theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: theme.colorScheme.outlineVariant,
+                                color: dupCount > 0
+                                    ? Colors.transparent
+                                    : theme.colorScheme.outlineVariant,
                               ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(LucideIcons.layers, size: 14),
+                                Icon(
+                                  LucideIcons.layers,
+                                  size: 14,
+                                  color: dupCount > 0
+                                      ? AppTheme.deepTeal
+                                      : theme.colorScheme.onSurface,
+                                ),
                                 const SizedBox(width: 5),
                                 Text(
                                   dupCount > 0 ? 'Dupes ($dupCount)' : 'Dupes',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 12,
+                                    color: dupCount > 0
+                                        ? AppTheme.deepTeal
+                                        : theme.colorScheme.onSurface,
                                   ),
                                 ),
                               ],
@@ -219,45 +249,55 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                     _syncDeck(items, expiredOnly);
                     return Center(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 100),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              LucideIcons.checkCircle2,
-                              size: 52,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'Nothing left to swipe',
-                              style: theme.textTheme.headlineSmall,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              trashQueue.isEmpty
-                                  ? 'All your screenshots are sorted.'
-                                  : '${trashQueue.length} items are staged in your Trash Queue.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            if (trashQueue.isNotEmpty) ...[
-                              const SizedBox(height: 18),
-                              FilledButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MotionPageRoute<void>(
-                                      builder: (_) => const TrashReviewScreen(),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(LucideIcons.trash2, size: 18),
-                                label: Text(
-                                  'Review Trash (${trashQueue.length})',
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                        child: BentoSlab(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const GestureTrailGraphic(size: 126),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Nothing left to swipe',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  color: AppTheme.warmBone,
                                 ),
                               ),
+                              const SizedBox(height: 6),
+                              Text(
+                                trashQueue.isEmpty
+                                    ? 'All your screenshots are sorted.'
+                                    : '${trashQueue.length} items are staged in your Trash Queue.',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color:
+                                      AppTheme.warmBone.withValues(alpha: 0.72),
+                                ),
+                              ),
+                              if (trashQueue.isNotEmpty) ...[
+                                const SizedBox(height: 18),
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppTheme.lavender,
+                                    foregroundColor: AppTheme.deepTeal,
+                                  ),
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MotionPageRoute<void>(
+                                        builder: (_) =>
+                                            const TrashReviewScreen(),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(LucideIcons.trash2, size: 18),
+                                  label: Text(
+                                    'Review Trash (${trashQueue.length})',
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     );
@@ -312,6 +352,7 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                                 _swipedIds.add(item.assetId);
                                 final db = ref.read(appDatabaseProvider);
                                 if (direction == CardSwiperDirection.right) {
+                                  MotionHaptics.light();
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.kept,
@@ -319,12 +360,14 @@ class _TinderSwipeScreenState extends ConsumerState<TinderSwipeScreen> {
                                   );
                                 } else if (direction ==
                                     CardSwiperDirection.left) {
+                                  MotionHaptics.medium();
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.trashQueued,
                                   );
                                 } else if (direction ==
                                     CardSwiperDirection.top) {
+                                  MotionHaptics.light();
                                   db.updateScreenshotStatus(
                                     item.assetId,
                                     ScreenshotStatus.pending,
@@ -475,21 +518,26 @@ class _FilterTogglePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return SpringTap(
       pressedScale: 0.94,
-      onTap: onTap,
+      enableHaptics: false,
+      onTap: () {
+        MotionHaptics.selection();
+        onTap();
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? theme.colorScheme.primary
+              ? (isDark ? AppTheme.lavender : AppTheme.deepTeal)
               : theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? theme.colorScheme.primary
+                ? Colors.transparent
                 : theme.colorScheme.outlineVariant,
           ),
         ),
@@ -499,7 +547,7 @@ class _FilterTogglePill extends StatelessWidget {
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: selected
-                ? theme.colorScheme.onPrimary
+                ? (isDark ? AppTheme.deepTeal : AppTheme.warmBone)
                 : theme.colorScheme.onSurface,
           ),
         ),

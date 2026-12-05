@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/bento_ui.dart';
 import '../../../../core/widgets/motion_kit.dart';
 
-/// Stacked hero card inspired by Screen 1's floating stacked preview card
-/// with dark frosted CTA pill and circular white action arrow.
+/// BRIK Notched Deep-Teal Bento Hero:
+/// Top Slab: Storage Reclaimed readout + Lavender segmented vertical bar meter.
+/// Notched Seam -> Contrast Launch Zone: Swipe Digest (N) + rectangular CTA.
 class StorageMeterCard extends StatelessWidget {
   const StorageMeterCard({
     super.key,
@@ -27,157 +29,86 @@ class StorageMeterCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final mbText = _formatBytes(reclaimedBytes);
-
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    // Express cleanup momentum cleanly on the 15-bar segmented meter.
+    final totalHandled = sweptCount + expiredCount;
+    final meterProgress = totalHandled == 0
+        ? (reclaimedBytes > 0 ? 0.78 : 0.16)
+        : (sweptCount / totalHandled).clamp(0.14, 1.0);
+
     return RepaintBoundary(
-      child: SizedBox(
-        height: 236,
-        child: Stack(
-        alignment: Alignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Positioned(
-            left: 6,
-            right: 22,
-            top: 16,
-            bottom: 16,
-            child: Transform.rotate(
-              angle: -0.03,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF23272B)
-                      : const Color(0xFFDDE2E7),
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 22,
-            right: 6,
-            top: 16,
-            bottom: 16,
-            child: Transform.rotate(
-              angle: 0.03,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF2C3136)
-                      : const Color(0xFFE6EAEE),
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            left: 10,
-            right: 10,
-            child: SpringTap(
-              pressedScale: 0.98,
-              onTap: expiredCount > 0 ? onReviewExpired : null,
-              child: Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? const [
-                            Color(0xFF2E3439),
-                            Color(0xFF202428),
-                            Color(0xFF171A1D),
-                          ]
-                        : const [
-                            Color(0xFF282D30),
-                            AppTheme.obsidian,
-                            Color(0xFF121416),
-                          ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(isDark ? 65 : 38),
-                      blurRadius: 24,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          BentoSlab(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withAlpha(24),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    LucideIcons.sparkles,
-                                    size: 13,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Storage Reclaimed • $sweptCount swept',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Storage Reclaimed',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: AppTheme.warmBone,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                        ),
-                        if (expiredCount > 0 && onBatchSweep != null) ...[
-                          const SizedBox(width: 8),
-                          SpringTap(
-                            onTap: onBatchSweep,
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withAlpha(24),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                LucideIcons.trash2,
-                                size: 17,
-                                color: Colors.white,
-                              ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$sweptCount screenshots swept cleanly on device',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppTheme.warmBone.withValues(alpha: 0.66),
                             ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
+                    if (expiredCount > 0 && onBatchSweep != null)
+                      SpringTap(
+                        onTap: onBatchSweep,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.warmBone.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            LucideIcons.trash2,
+                            size: 16,
+                            color: AppTheme.lavender,
+                          ),
+                        ),
+                      )
+                    else
+                      LavenderPillBadge(label: '$sweptCount SWEPT'),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
                     AnimatedSwitcher(
                       duration: reduceMotion
                           ? Duration.zero
-                          : const Duration(milliseconds: 240),
+                          : const Duration(milliseconds: 260),
                       transitionBuilder: (child, anim) {
                         if (reduceMotion) return child;
                         return FadeTransition(
                           opacity: anim,
                           child: SlideTransition(
                             position: Tween<Offset>(
-                              begin: const Offset(0, 0.2),
+                              begin: const Offset(0, 0.18),
                               end: Offset.zero,
                             ).animate(anim),
                             child: child,
@@ -188,58 +119,134 @@ class StorageMeterCard extends StatelessWidget {
                         mbText,
                         key: ValueKey(mbText),
                         style: theme.textTheme.headlineLarge?.copyWith(
-                          color: Colors.white,
-                          fontSize: 34,
+                          color: AppTheme.warmBone,
+                          fontSize: 31,
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: -1.1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Container(
-                      height: 52,
-                      padding: const EdgeInsets.fromLTRB(18, 5, 5, 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(28),
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              expiredCount > 0
-                                  ? 'Swipe Digest ($expiredCount)'
-                                  : 'All caught up',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14.5,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              expiredCount > 0
-                                  ? LucideIcons.chevronRight
-                                  : LucideIcons.check,
-                              size: 20,
-                              color: AppTheme.obsidian,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: SegmentedMeter(
+                        progress: meterProgress,
+                        segments: 14,
+                        height: 24,
                       ),
                     ),
                   ],
                 ),
-              ),
+              ],
+            ),
+          ),
+          const BentoNotchDivider(),
+          BentoSlab(
+            dark: false,
+            padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: expiredCount > 0
+                              ? AppTheme.deepTeal
+                              : (isDark
+                                  ? AppTheme.voidTeal
+                                  : AppTheme.warmBoneMuted),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          expiredCount > 0
+                              ? '$expiredCount EXPIRED READY'
+                              : 'ALL CAUGHT UP',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: expiredCount > 0
+                                ? AppTheme.warmBone
+                                : (isDark
+                                    ? AppTheme.lavender
+                                    : AppTheme.deepTeal),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        expiredCount > 0
+                            ? 'Swipe Digest ($expiredCount)'
+                            : 'Zero expired clutter',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SpringTap(
+                  onTap: expiredCount > 0 ? onReviewExpired : null,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: expiredCount > 0
+                          ? (isDark ? AppTheme.lavender : AppTheme.deepTeal)
+                          : (isDark
+                              ? AppTheme.voidTeal.withValues(alpha: 0.7)
+                              : AppTheme.warmBoneMuted),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          expiredCount > 0 ? 'START' : 'DONE',
+                          style: TextStyle(
+                            color: expiredCount > 0
+                                ? (isDark
+                                    ? AppTheme.deepTeal
+                                    : AppTheme.warmBone)
+                                : theme.textTheme.bodySmall?.color,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        if (expiredCount > 0) ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: isDark
+                                ? AppTheme.deepTeal
+                                : AppTheme.warmBone,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
-      ),
       ),
     );
   }

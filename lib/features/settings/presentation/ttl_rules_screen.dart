@@ -6,8 +6,11 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/classification_rules.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
+import 'widgets/update_banner_card.dart';
 
 class TtlRulesScreen extends ConsumerStatefulWidget {
   const TtlRulesScreen({super.key});
@@ -56,19 +59,41 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
           children: [
-            Center(
-              child: Column(
+            BentoSlab(
+              padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+              child: Row(
                 children: [
-                  Text('tempshot Rules', style: theme.textTheme.titleLarge),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Customize appearance, retention & scan behavior',
-                    style: theme.textTheme.bodySmall,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'tempshot Rules',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: AppTheme.warmBone,
+                            fontSize: 21,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Customize appearance, retention & scan behavior',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppTheme.warmBone.withValues(alpha: 0.68),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  const LavenderPillBadge(label: 'AUTO TTL'),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -118,6 +143,8 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 14),
+            const SystemUpdateCard(),
             const SizedBox(height: 14),
             Card(
               child: Column(

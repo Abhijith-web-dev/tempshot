@@ -157,6 +157,31 @@ class OcrClassifierService {
     r'\b(?:upi(?:\s*id)?|utr|rrn|transaction\s*id|txn\s*id|debited|paid\s+(?:to|successfully)|payment\s+successful|gpay|google\s*pay|phonepe|paytm|bhim|razorpay|neft|imps|rtgs)\b',
     caseSensitive: false,
   );
+  static final _qrRegex = RegExp(
+    r'\b(?:qr\s*code|scan\s*(?:&|and|to)?\s*(?:pay|qr)|upi\s*qr|bharat\s*qr|merchant\s*qr|bar\s*code|barcode)\b',
+    caseSensitive: false,
+  );
+  static final _timetableRegex = RegExp(
+    r'\b(?:time\s*table|timetable|class\s*schedule|exam\s*schedule|weekly\s*schedule|semester\s*schedule|shift\s*roster|duty\s*roster|bus\s*schedule|train\s*schedule|lecture\s*hall)\b',
+    caseSensitive: false,
+  );
+  static final _weekdayRegex = RegExp(
+    r'\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat)\b',
+    caseSensitive: false,
+  );
+  static final _timeSlotRegex = RegExp(
+    r'\b(?:0?\d|1\d|2[0-3]):[0-5]\d\s*(?:-|to|–)\s*(?:0?\d|1\d|2[0-3]):[0-5]\d\b',
+    caseSensitive: false,
+  );
+  static const _photoSubjectOnnxLabels = {
+    'other',
+    'camera',
+    'gallery',
+    'profile',
+    'post',
+    'feed',
+    'streaming',
+  };
   static final _statusBarTimeRegex = RegExp(r'\b(?:[01]?\d|2[0-3]):[0-5]\d\b');
   static final _statusBarSignalRegex = RegExp(
     r'(?:\b\d{1,3}%\b|\b(?:5G|4G|LTE|VoLTE|Wi-?Fi)\b|https?://)',
@@ -285,13 +310,51 @@ class OcrClassifierService {
     var ephemeralScore = _scoreKeywords(
       lowerText,
       ClassificationKeywords.ephemeralKeywords,
-      strongPhrases: const ['verification code', 'one time password', 'scan qr'],
+      strongPhrases: const ['verification code', 'one time password'],
     );
     if (_otpCodeRegex.hasMatch(rawText)) ephemeralScore += 3;
+
+    var qrScore = _scoreKeywords(
+      lowerText,
+      ClassificationKeywords.qrKeywords,
+      strongPhrases: const [
+        'qr code',
+        'scan qr',
+        'scan to pay',
+        'scan & pay',
+        'upi qr',
+        'barcode',
+      ],
+    );
+    if (_qrRegex.hasMatch(rawText)) qrScore += 5;
     if (imageLabels.any(
-      (l) => ClassificationKeywords.ephemeralLabels.any(l.contains),
+      (l) => ClassificationKeywords.qrLabels.any(l.toLowerCase().contains),
     )) {
-      ephemeralScore += 3;
+      qrScore += 6;
+    }
+
+    var timetableScore = _scoreKeywords(
+      lowerText,
+      ClassificationKeywords.timetableKeywords,
+      strongPhrases: const [
+        'timetable',
+        'time table',
+        'class schedule',
+        'exam schedule',
+        'weekly schedule',
+        'shift roster',
+      ],
+    );
+    if (_timetableRegex.hasMatch(rawText)) timetableScore += 5;
+    final distinctWeekdays = _weekdayRegex
+        .allMatches(lowerText)
+        .map((m) => m.group(0)!.substring(0, 3))
+        .toSet()
+        .length;
+    if (distinctWeekdays >= 3) {
+      timetableScore += 5;
+    } else if (distinctWeekdays >= 1 && _timeSlotRegex.hasMatch(rawText)) {
+      timetableScore += 5;
     }
 
     var paymentScore = _scoreKeywords(
@@ -502,7 +565,9 @@ class OcrClassifierService {
       final boost = onnxScreenConfidence >= 0.45 ? 4 : 2;
       switch (onnxScreenLabel) {
         case 'finances':
-          if (reportsScore >= 3) {
+          if (qrScore >= 4) {
+            qrScore += boost;
+          } else if (reportsScore >= 3) {
             reportsScore += boost;
           } else if (billsScore > 0) {
             billsScore += boost;
@@ -513,9 +578,15 @@ class OcrClassifierService {
           }
         case 'notes':
         case 'reading':
-          notesScore += boost;
+          if (timetableScore >= 4) {
+            timetableScore += boost;
+          } else {
+            notesScore += boost;
+          }
         case 'excel':
-          if (reportsScore > 0) {
+          if (timetableScore >= 4) {
+            timetableScore += boost;
+          } else if (reportsScore > 0) {
             reportsScore += boost;
           } else {
             notesScore += boost;
@@ -530,6 +601,11 @@ class OcrClassifierService {
             wishlistScore += boost;
           }
         case 'calendar':
+          if (timetableScore >= 3 || _timeSlotRegex.hasMatch(rawText)) {
+            timetableScore += boost;
+          } else {
+            ticketScore += (boost - 1).clamp(2, 4);
+          }
         case 'food':
           ticketScore += (boost - 1).clamp(2, 4);
         case 'message-chat':
@@ -548,9 +624,9 @@ class OcrClassifierService {
       }
     }
 
-    // Disambiguate marksheets ("Credited", "Total") and event posters ("₹199", "UPI") from payments.
+    // Disambiguate marksheets ("Credited", "Total"), QR scan pages ("UPI QR"), and posters from payments.
     final hasExplicitPayment = _explicitPaymentRegex.hasMatch(rawText);
-    if ((reportsScore >= 4 || postersScore >= 4) &&
+    if ((reportsScore >= 4 || postersScore >= 4 || qrScore >= 4) &&
         !lowerText.contains('paid successfully') &&
         !lowerText.contains('payment successful') &&
         !lowerText.contains('transaction id') &&
@@ -561,15 +637,20 @@ class OcrClassifierService {
       } else if (postersScore >= 5) {
         postersScore += 3;
         paymentScore = math.max(0, paymentScore - 2);
+      } else if (qrScore >= 4) {
+        qrScore += 3;
+        paymentScore = math.max(0, paymentScore - 3);
       }
     }
 
     final maxScore = [
       ephemeralScore,
+      qrScore,
       paymentScore,
       billsScore,
       medicalScore,
       reportsScore,
+      timetableScore,
       postersScore,
       greetingsScore,
       ticketScore,
@@ -602,9 +683,27 @@ class OcrClassifierService {
       );
     }
 
+    if (qrScore == maxScore) {
+      return _buildResult(
+        ScreenshotCategory.qr,
+        rawText,
+        customRules: customRules,
+        confidence: confidence,
+      );
+    }
+
     if (ephemeralScore == maxScore) {
       return _buildResult(
         ScreenshotCategory.ephemeral,
+        rawText,
+        customRules: customRules,
+        confidence: confidence,
+      );
+    }
+
+    if (timetableScore == maxScore) {
+      return _buildResult(
+        ScreenshotCategory.timetable,
         rawText,
         customRules: customRules,
         confidence: confidence,
@@ -942,6 +1041,26 @@ class OcrClassifierService {
       score += 0.30;
     }
 
+    // 6. Strict filter: leave simple no-text photos of people or subjects out of the list.
+    final alnumCount = ocrText.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length;
+    final hasExplicitQrOrScreenshotLabel = imageLabels.any((l) {
+      final lower = l.toLowerCase();
+      return lower.contains('qr code') ||
+          lower.contains('barcode') ||
+          lower.contains('screenshot');
+    });
+    if (alnumCount < 8 && !hasExplicitQrOrScreenshotLabel) {
+      final isUiScreenVisual = onnxScreenLabel != null &&
+          !_photoSubjectOnnxLabels.contains(onnxScreenLabel);
+      if (!isUiScreenVisual &&
+          (onnxScreenLabel != null ||
+              (!isScreenshotPath &&
+                  (subtype & 4) == 0 &&
+                  !titleLower.endsWith('.png')))) {
+        return math.min(score.clamp(0.0, 1.0), 0.25);
+      }
+    }
+
     return score.clamp(0.0, 1.0);
   }
 
@@ -1052,6 +1171,8 @@ class OcrClassifierService {
     }
     if (category == ScreenshotCategory.medical.id ||
         category == ScreenshotCategory.reports.id ||
+        category == ScreenshotCategory.timetable.id ||
+        category == ScreenshotCategory.qr.id ||
         category == ScreenshotCategory.career.id ||
         category == ScreenshotCategory.greetings.id ||
         category == ScreenshotCategory.posters.id) {

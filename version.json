@@ -1,0 +1,12 @@
+{
+  "version": "1.0.1",
+  "buildNumber": 2,
+  "tag": "v1.0.1",
+  "notes": "BRIK Bento UI redesign, live scan ETA meter, release R8 stability fix, and automatic GitHub in-app updater.",
+  "htmlUrl": "https://github.com/Abhijith-web-dev/tempshot/releases",
+  "apks": {
+    "arm64-v8a": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-arm64-v8a-release.apk",
+    "armeabi-v7a": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-armeabi-v7a-release.apk",
+    "x86_64": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-x86_64-release.apk"
+  }
+}
