@@ -40,6 +40,11 @@ if (-not (Test-Path (Join-Path $updaterRepoDir ".git"))) {
 }
 
 $apkOutDir = "build\app\outputs\flutter-apk"
+New-Item -ItemType Directory -Force -Path "release" | Out-Null
+Copy-Item -Force "$apkOutDir\app-arm64-v8a-release.apk"   "release\tempshot-arm64-v8a-release.apk"
+Copy-Item -Force "$apkOutDir\app-armeabi-v7a-release.apk" "release\tempshot-armeabi-v7a-release.apk"
+Copy-Item -Force "$apkOutDir\app-x86_64-release.apk"      "release\tempshot-x86_64-release.apk"
+
 Copy-Item -Force "$apkOutDir\app-arm64-v8a-release.apk"   "$updaterRepoDir\tempshot-arm64-v8a-release.apk"
 Copy-Item -Force "$apkOutDir\app-armeabi-v7a-release.apk" "$updaterRepoDir\tempshot-armeabi-v7a-release.apk"
 Copy-Item -Force "$apkOutDir\app-x86_64-release.apk"      "$updaterRepoDir\tempshot-x86_64-release.apk"
