@@ -69,8 +69,8 @@ class AppUpdateService {
 
   static const githubOwner = 'Abhijith-web-dev';
   static const githubRepo = 'tempshot';
-  static const fallbackVersion = '1.0.2';
-  static const fallbackBuildNumber = 3;
+  static const fallbackVersion = '1.0.4';
+  static const fallbackBuildNumber = 5;
 
   static const _channel = MethodChannel('com.tempshot.tempshot/app_update');
 
