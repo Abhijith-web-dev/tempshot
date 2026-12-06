@@ -852,7 +852,7 @@ void main() {
     expect(find.text('Self-Updater'), findsOneWidget);
     expect(find.text('tempshot Self-Updater'), findsOneWidget);
     expect(
-      find.text('https://github.com/Abhijith-web-dev/tempshot/tree/main/release'),
+      find.text('https://github.com/Abhijith-web-dev/tempshot-apk-updater/tree/main'),
       findsOneWidget,
     );
 

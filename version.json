@@ -1,19 +1,20 @@
 ﻿{
-    "version":  "1.0.4",
-    "buildNumber":  5,
+    "version":  "1.0.5",
+    "buildNumber":  6,
     "releaseDate":  "2026-12-06",
-    "releaseNotes":  "Aligned self-updater notification boot receivers, resume-to-install flow, and AppUpdateScreen navigation.",
+    "releaseNotes":  "Release-keystore signed builds, dedicated tempshot-apk-updater repo, and SHA-256 verification.",
     "isMandatory":  false,
     "minSupportedVersion":  "1.0.0",
-    "htmlUrl":  "https://github.com/Abhijith-web-dev/tempshot/tree/main/release",
+    "htmlUrl":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/tree/main",
+    "signingSha256":  "ADD6042919A3E7EDD7EB33938ED7D7B25FA3B847A2518183114F840DBE247C80",
     "downloadUrls":  {
-                         "arm64-v8a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk",
-                         "armeabi-v7a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk",
-                         "x86_64":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-x86_64-release.apk"
+                         "arm64-v8a":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/raw/main/tempshot-arm64-v8a-release.apk",
+                         "armeabi-v7a":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/raw/main/tempshot-armeabi-v7a-release.apk",
+                         "x86_64":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/raw/main/tempshot-x86_64-release.apk"
                      },
     "fileSizes":  {
-                      "arm64-v8a":  84984410,
-                      "armeabi-v7a":  70315446,
-                      "x86_64":  93043962
+                      "arm64-v8a":  85032340,
+                      "armeabi-v7a":  70363366,
+                      "x86_64":  93091879
                   }
 }

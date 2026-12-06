@@ -20,7 +20,7 @@ class AppUpdateScreen extends ConsumerStatefulWidget {
   final bool autoStartDownload;
 
   static const String releaseFolderUrl =
-      'https://github.com/${AppUpdateService.githubOwner}/${AppUpdateService.githubRepo}/tree/main/release';
+      'https://github.com/${AppUpdateService.githubOwner}/${AppUpdateService.githubRepo}/tree/main';
 
   @override
   ConsumerState<AppUpdateScreen> createState() => _AppUpdateScreenState();

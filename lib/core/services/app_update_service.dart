@@ -68,9 +68,11 @@ class AppUpdateService {
   AppUpdateService({HttpClient? httpClient}) : _clientOverride = httpClient;
 
   static const githubOwner = 'Abhijith-web-dev';
-  static const githubRepo = 'tempshot';
-  static const fallbackVersion = '1.0.4';
-  static const fallbackBuildNumber = 5;
+  static const githubRepo = 'tempshot-apk-updater';
+  static const fallbackVersion = '1.0.5';
+  static const fallbackBuildNumber = 6;
+  static const expectedReleaseSigningSha256 =
+      'ADD6042919A3E7EDD7EB33938ED7D7B25FA3B847A2518183114F840DBE247C80';
 
   static const _channel = MethodChannel('com.tempshot.tempshot/app_update');
 
@@ -336,6 +338,11 @@ class AppUpdateService {
       expectedBytes = (fileSizesRaw[selectedAbi] as num?)?.toInt() ?? 0;
     }
 
+    final manifestSig = normalizeSha256(decoded['signingSha256'] as String?);
+    if (manifestSig != null && manifestSig != expectedReleaseSigningSha256) {
+      return null;
+    }
+
     return UpdateReleaseInfo(
       version: version,
       buildNumber: (decoded['buildNumber'] as num?)?.toInt() ?? 0,
@@ -344,9 +351,9 @@ class AppUpdateService {
           .trim(),
       apkUrl: apkUrl,
       htmlUrl: (decoded['htmlUrl'] as String?) ??
-          'https://github.com/$githubOwner/$githubRepo/tree/main/release',
+          'https://github.com/$githubOwner/$githubRepo/tree/main',
       assetSizeBytes: expectedBytes,
-      signingSha256: normalizeSha256(decoded['signingSha256'] as String?),
+      signingSha256: manifestSig ?? expectedReleaseSigningSha256,
       isMandatory: decoded['isMandatory'] == true,
       releaseDate: decoded['releaseDate'] as String?,
       minSupportedVersion: decoded['minSupportedVersion'] as String?,
@@ -396,7 +403,7 @@ class AppUpdateService {
       notes: ((json['body'] as String?) ?? '').trim(),
       apkUrl: apkUrl,
       htmlUrl: (json['html_url'] as String?) ??
-          'https://github.com/$githubOwner/$githubRepo/tree/main/release',
+          'https://github.com/$githubOwner/$githubRepo/tree/main',
       assetSizeBytes: (picked['size'] as num?)?.toInt() ?? 0,
     );
   }
