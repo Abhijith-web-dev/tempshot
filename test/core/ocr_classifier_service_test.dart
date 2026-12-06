@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:tempshot/core/constants/classification_rules.dart';
 import 'package:tempshot/core/database/app_database.dart';
 import 'package:tempshot/core/services/auto_filter_confirm_model.dart';
 import 'package:tempshot/core/services/ocr_classifier_service.dart';
+import 'package:tempshot/core/services/onnx_screen_classifier.dart';
+import 'package:tempshot/core/services/rust_ai_classifier.dart';
 
 void main() {
   group('OcrClassifierService.classifyText', () {
@@ -616,6 +620,206 @@ void main() {
       );
       expect(blankRes.category, ScreenshotCategory.blankCaptures.id);
       expect(blankRes.ttl, const Duration(hours: 1));
+
+      // Verify upgraded 64K-bucket TSAI v3 model stays < 3 MB and handles OCR 0/O noise + layout cues.
+      expect(modelFile.lengthSync(), lessThan(3 * 1024 * 1024));
+      final noisyChat = OcrClassifierService.classifyText(
+        'WhatsApp Chat Today 9 41 PM Hey are we meeting at 6 Yes see you soon',
+        flatUiRatio: 0.71,
+        uiEdgeSharpness: 0.30,
+        paletteSparsity: 0.52,
+        chatAlternation: 0.75,
+        bottomFraction: 0.30,
+      );
+      expect(noisyChat.category, ScreenshotCategory.social.id);
+    });
+
+    test('disambiguates Verhoeff Aadhaar vs 12d UTR, IFSC vs GSTIN, energy OOD, and masks Aadhaar', () {
+      // Find a real Verhoeff-valid 12-digit number deterministically
+      String validAadhaar12 = '';
+      for (var d = 0; d <= 9; d++) {
+        final cand = '79927398713$d';
+        if (RustAiClassifier.verhoeffValid(cand)) {
+          validAadhaar12 = cand;
+          break;
+        }
+      }
+      expect(validAadhaar12.length, 12);
+      expect(RustAiClassifier.verhoeffValid('429103847192'), isFalse);
+
+      final spacedAadhaar =
+          '${validAadhaar12.substring(0, 4)} ${validAadhaar12.substring(4, 8)} ${validAadhaar12.substring(8)}';
+      final aadhaarRes = OcrClassifierService.classifyText(
+        'UIDAI Card $spacedAadhaar DOB 14/08/1996',
+      );
+      expect(aadhaarRes.category, ScreenshotCategory.protected.id);
+      expect(aadhaarRes.extractedText, contains('XXXX XXXX ${validAadhaar12.substring(8)}'));
+      expect(aadhaarRes.extractedText, isNot(contains(validAadhaar12.substring(0, 4))));
+
+      final upiRes = OcrClassifierService.classifyText(
+        'UPI Bhugtan Successful ₹500 Paid to Ramesh Kumar UTR 429103847192 GPay',
+      );
+      expect(upiRes.category, ScreenshotCategory.payment.id);
+
+      final ifscRes = OcrClassifierService.classifyText(
+        'HDFC Bank Mini Statement IMPS Ref 412098341234 IFSC HDFC0001234 Available Balance ₹18,420',
+      );
+      expect(ifscRes.category, ScreenshotCategory.payment.id);
+
+      final gstRes = OcrClassifierService.classifyText(
+        'Tax Invoice GSTIN 29ABCDE1234F1Z5 CGST 9% SGST 9% Total Payable ₹2,480.00',
+      );
+      expect(gstRes.category, ScreenshotCategory.bills.id);
+
+      final rustPred = RustAiClassifier.instance.predict(
+        text: 'IRCTC Indian Railways E-Ticket PNR 4829103847 Train 12628 Coach B2 Seat 41',
+      );
+      expect(rustPred, isNotNull);
+      expect(rustPred!.categoryId, ScreenshotCategory.ticket.id);
+      expect(rustPred.energyScore.isFinite, isTrue);
+      expect(rustPred.shouldStore, isTrue);
+    });
+
+    test('computeContentDHash masks top 8% status bar and bottom 8% nav bar', () {
+      img.Image makeScreen(int statusBarGray) {
+        final im = img.Image(width: 100, height: 100);
+        for (var y = 0; y < 100; y++) {
+          for (var x = 0; x < 100; x++) {
+            final v = (y < 8 || y >= 92) ? statusBarGray : ((x * 2 + y) % 255);
+            im.setPixelRgb(x, y, v, v, v);
+          }
+        }
+        return im;
+      }
+
+      final screenA = makeScreen(20);
+      final screenB = makeScreen(240);
+      expect(
+        OnnxScreenClassifier.computeContentDHash(screenA),
+        OnnxScreenClassifier.computeContentDHash(screenB),
+      );
+    });
+
+    test('validates all 39 keyword+image-structure prediction cases from keyword_training_data.json', () {
+      final raw = File('assets/models/keyword_training_data.json').readAsStringSync();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final categories = decoded['categories'] as Map<String, dynamic>;
+      expect(categories.length, 39);
+
+      for (final entry in categories.entries) {
+        final expectedCat = entry.key;
+        final spec = entry.value as Map<String, dynamic>;
+        final st = (spec['structure'] as Map<String, dynamic>?) ?? const {};
+        final valList = (spec['validation'] as List<dynamic>?) ?? const [];
+        expect(valList, isNotEmpty, reason: 'Missing validation case for $expectedCat');
+
+        for (final item in valList) {
+          final v = item as Map<String, dynamic>;
+          final text = (v['text'] as String?) ?? '';
+          final onnxLabel =
+              (v['onnxLabel'] as String?) ?? (st['onnxLabel'] as String?) ?? 'other';
+          final flatUi =
+              ((v['flatUi'] ?? st['flatUi'] ?? 0.68) as num).toDouble();
+          final edgeSharp =
+              ((v['edgeSharp'] ?? st['edgeSharp'] ?? 0.30) as num).toDouble();
+          final paletteSp =
+              ((v['paletteSp'] ?? st['paletteSp'] ?? 0.52) as num).toDouble();
+          final darkBg = ((st['darkBg'] ?? 0.15) as num).toDouble();
+          final brightBg = ((st['brightBg'] ?? 0.72) as num).toDouble();
+          final saturation = ((st['saturation'] ?? 0.22) as num).toDouble();
+          final centerEdge = ((st['centerEdge'] ?? 0.25) as num).toDouble();
+          final gridScore = ((st['gridScore'] ?? 0.20) as num).toDouble();
+          final chatAlt = ((st['chatAlt'] ?? 0.03) as num).toDouble();
+          final leftAlign = ((st['leftAlign'] ?? 0.55) as num).toDouble();
+          final centerAlign = ((st['centerAlign'] ?? 0.30) as num).toDouble();
+          final numericRatio = ((st['numericRatio'] ?? 0.20) as num).toDouble();
+
+          final rustPred = RustAiClassifier.instance.predict(
+            text: text,
+            onnxLabel: onnxLabel,
+            flatUiRatio: flatUi,
+            uiEdgeSharpness: edgeSharp,
+            paletteSparsity: paletteSp,
+            chatAlternation: chatAlt,
+            darkBgRatio: darkBg,
+            brightBgRatio: brightBg,
+            saturationMean: saturation,
+            centerEdgeDensity: centerEdge,
+            gridLineScore: gridScore,
+            leftAlignedRatio: leftAlign,
+            centerAlignedRatio: centerAlign,
+            numericBlockRatio: numericRatio,
+            textCoverage: text.trim().isEmpty ? 0.02 : 0.46,
+          );
+          expect(rustPred, isNotNull);
+          expect(
+            rustPred!.categoryId,
+            expectedCat,
+            reason:
+                'RustAiClassifier mismatch for "$text" (expected=$expectedCat got=${rustPred.categoryId})',
+          );
+
+          final fullRes = OcrClassifierService.classifyText(
+            text,
+            onnxScreenLabel: onnxLabel,
+            onnxScreenConfidence: 0.85,
+            flatUiRatio: flatUi,
+            uiEdgeSharpness: edgeSharp,
+            paletteSparsity: paletteSp,
+            chatAlternation: chatAlt,
+            darkBgRatio: darkBg,
+            brightBgRatio: brightBg,
+            saturationMean: saturation,
+            centerEdgeDensity: centerEdge,
+            gridLineScore: gridScore,
+            leftAlignedRatio: leftAlign,
+            centerAlignedRatio: centerAlign,
+            numericBlockRatio: numericRatio,
+            textCoverage: text.trim().isEmpty ? 0.02 : 0.46,
+          );
+          expect(
+            fullRes.category,
+            expectedCat,
+            reason:
+                'OcrClassifierService mismatch for "$text" (expected=$expectedCat got=${fullRes.category})',
+          );
+        }
+      }
+    });
+
+    test('extracts darkBgRatio, brightBgRatio, centerEdgeDensity, and gridLineScore from image structure', () {
+      // Dark terminal image
+      final darkImg = img.Image(width: 80, height: 120);
+      img.fill(darkImg, color: img.ColorRgb8(18, 20, 26));
+      final darkPre = OnnxScreenClassifier.preprocessImageBytes(
+        img.encodePng(darkImg),
+      );
+      expect(darkPre, isNotNull);
+      expect(darkPre!.darkBgRatio, greaterThan(0.9));
+      expect(darkPre.brightBgRatio, lessThan(0.05));
+      expect(darkPre.gridLineScore, greaterThan(0.8));
+
+      // White image with centered high-contrast QR-like checkerboard
+      final qrImg = img.Image(width: 100, height: 100);
+      img.fill(qrImg, color: img.ColorRgb8(250, 250, 250));
+      for (var y = 35; y < 65; y++) {
+        for (var x = 35; x < 65; x++) {
+          final isBlack = ((x ~/ 3) + (y ~/ 3)) % 2 == 0;
+          qrImg.setPixelRgb(
+            x,
+            y,
+            isBlack ? 10 : 250,
+            isBlack ? 10 : 250,
+            isBlack ? 10 : 250,
+          );
+        }
+      }
+      final qrPre = OnnxScreenClassifier.preprocessImageBytes(
+        img.encodePng(qrImg),
+      );
+      expect(qrPre, isNotNull);
+      expect(qrPre!.brightBgRatio, greaterThan(0.7));
+      expect(qrPre.centerEdgeDensity, greaterThan(0.2));
     });
   });
 }

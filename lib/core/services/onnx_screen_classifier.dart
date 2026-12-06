@@ -13,9 +13,17 @@ class OnnxScreenPrediction {
     required this.safetyLabel,
     required this.safetyConfidence,
     this.dHash = '',
+    this.contentDHash = '',
     this.flatUiRatio = 0.0,
     this.uiEdgeSharpness = 0.0,
     this.paletteSparsity = 0.0,
+    this.darkBgRatio = 0.0,
+    this.brightBgRatio = 0.0,
+    this.saturationMean = 0.0,
+    this.centerEdgeDensity = 0.0,
+    this.gridLineScore = 0.0,
+    this.aspectRatioNorm = 0.72,
+    this.topBottomBarContrast = 0.0,
   });
 
   final String screenLabel;
@@ -23,9 +31,17 @@ class OnnxScreenPrediction {
   final String safetyLabel;
   final double safetyConfidence;
   final String dHash;
+  final String contentDHash;
   final double flatUiRatio;
   final double uiEdgeSharpness;
   final double paletteSparsity;
+  final double darkBgRatio;
+  final double brightBgRatio;
+  final double saturationMean;
+  final double centerEdgeDensity;
+  final double gridLineScore;
+  final double aspectRatioNorm;
+  final double topBottomBarContrast;
 
   bool get isPhoneScreenshot => screenLabel != 'other';
 }
@@ -139,9 +155,17 @@ class OnnxScreenClassifier {
         safetyLabel: pred.safetyLabel,
         safetyConfidence: pred.safetyConfidence,
         dHash: preprocessed.dHash,
+        contentDHash: preprocessed.contentDHash,
         flatUiRatio: preprocessed.flatUiRatio,
         uiEdgeSharpness: preprocessed.uiEdgeSharpness,
         paletteSparsity: preprocessed.paletteSparsity,
+        darkBgRatio: preprocessed.darkBgRatio,
+        brightBgRatio: preprocessed.brightBgRatio,
+        saturationMean: preprocessed.saturationMean,
+        centerEdgeDensity: preprocessed.centerEdgeDensity,
+        gridLineScore: preprocessed.gridLineScore,
+        aspectRatioNorm: preprocessed.aspectRatioNorm,
+        topBottomBarContrast: preprocessed.topBottomBarContrast,
       );
     } finally {
       await inputTensor.dispose();
@@ -159,9 +183,17 @@ class OnnxScreenClassifier {
     Float32List tensor,
     List<int> shape,
     String dHash,
+    String contentDHash,
     double flatUiRatio,
     double uiEdgeSharpness,
     double paletteSparsity,
+    double darkBgRatio,
+    double brightBgRatio,
+    double saturationMean,
+    double centerEdgeDensity,
+    double gridLineScore,
+    double aspectRatioNorm,
+    double topBottomBarContrast,
   })? preprocessImageBytes(
     Uint8List imageBytes, {
     int maxLongestSidePx = 768,
@@ -171,6 +203,7 @@ class OnnxScreenClassifier {
 
     final oriented = img.bakeOrientation(decoded);
     final dHash = computeDHash(oriented);
+    final contentDHash = computeContentDHash(oriented);
     final longest = math.max(oriented.width, oriented.height);
     if (longest <= 0) return null;
 
@@ -195,7 +228,25 @@ class OnnxScreenClassifier {
     var flatPairs = 0;
     var sharpEdges = 0;
     var totalPairs = 0;
+    var darkPixels = 0;
+    var brightPixels = 0;
+    var chromaSum = 0;
+    var centerPairs = 0;
+    var centerSharp = 0;
+    var gridRowCount = 0;
+    var barLumaSum = 0;
+    var barPixelCount = 0;
+    var bodyLumaSum = 0;
+    var bodyPixelCount = 0;
     final colorBuckets = <int>{};
+
+    final totalPixels = resized.width * resized.height;
+    final cMinX = (resized.width * 0.30).round();
+    final cMaxX = (resized.width * 0.70).round();
+    final cMinY = (resized.height * 0.30).round();
+    final cMaxY = (resized.height * 0.70).round();
+    final topStripY = (resized.height * 0.12).round();
+    final bottomStripY = (resized.height * 0.88).round();
 
     for (var y = 0; y < resized.height; y++) {
       final rowOffset = y * padW;
@@ -203,6 +254,9 @@ class OnnxScreenClassifier {
       int? prevG;
       int? prevB;
       int? prevLuma;
+      var rowFlatPairs = 0;
+      final inCenterY = y >= cMinY && y <= cMaxY;
+      final inChromeStrip = y < topStripY || y >= bottomStripY;
       for (var x = 0; x < resized.width; x++) {
         final pixel = resized.getPixel(x, y);
         final r = pixel.r.toInt();
@@ -216,16 +270,41 @@ class OnnxScreenClassifier {
         final bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
         colorBuckets.add(bucket);
         final luma = (r * 299 + g * 587 + b * 114) ~/ 1000;
+        if (luma < 45) darkPixels++;
+        if (luma > 225) brightPixels++;
+        final maxC = math.max(r, math.max(g, b));
+        final minC = math.min(r, math.min(g, b));
+        chromaSum += (maxC - minC);
+
+        if (inChromeStrip) {
+          barLumaSum += luma;
+          barPixelCount++;
+        } else {
+          bodyLumaSum += luma;
+          bodyPixelCount++;
+        }
+
         if (prevR != null) {
           totalPairs++;
           final diffRgb = (r - prevR).abs() + (g - prevG!).abs() + (b - prevB!).abs();
-          if (diffRgb <= 8) flatPairs++;
-          if ((luma - prevLuma!).abs() >= 70) sharpEdges++;
+          if (diffRgb <= 8) {
+            flatPairs++;
+            rowFlatPairs++;
+          }
+          final isSharp = (luma - prevLuma!).abs() >= 24;
+          if (isSharp) sharpEdges++;
+          if (inCenterY && x >= cMinX && x <= cMaxX) {
+            centerPairs++;
+            if (isSharp) centerSharp++;
+          }
         }
         prevR = r;
         prevG = g;
         prevB = b;
         prevLuma = luma;
+      }
+      if (resized.width > 4 && rowFlatPairs >= (resized.width - 2) * 0.90) {
+        gridRowCount++;
       }
     }
 
@@ -233,15 +312,55 @@ class OnnxScreenClassifier {
     final uiEdgeSharpness = totalPairs > 0 ? sharpEdges / totalPairs : 0.0;
     final paletteSparsity =
         1.0 - (colorBuckets.length / 512.0).clamp(0.0, 1.0);
+    final darkBgRatio = totalPixels > 0 ? darkPixels / totalPixels : 0.0;
+    final brightBgRatio = totalPixels > 0 ? brightPixels / totalPixels : 0.0;
+    final saturationMean =
+        totalPixels > 0 ? (chromaSum / (totalPixels * 255.0)).clamp(0.0, 1.0) : 0.0;
+    final centerEdgeDensity =
+        centerPairs > 0 ? (centerSharp / centerPairs * 4.0).clamp(0.0, 1.0) : 0.0;
+    final gridLineScore =
+        resized.height > 0 ? (gridRowCount / resized.height).clamp(0.0, 1.0) : 0.0;
+    final aspectRatioNorm =
+        ((oriented.height / math.max(1, oriented.width)).clamp(0.4, 2.5)) / 2.5;
+    final barMean = barPixelCount > 0 ? barLumaSum / barPixelCount : 0.0;
+    final bodyMean = bodyPixelCount > 0 ? bodyLumaSum / bodyPixelCount : 0.0;
+    final topBottomBarContrast =
+        ((barMean - bodyMean).abs() / 255.0).clamp(0.0, 1.0);
 
     return (
       tensor: tensor,
       shape: [1, 3, padH, padW],
       dHash: dHash,
+      contentDHash: contentDHash,
       flatUiRatio: flatUiRatio,
       uiEdgeSharpness: uiEdgeSharpness,
       paletteSparsity: paletteSparsity,
+      darkBgRatio: darkBgRatio,
+      brightBgRatio: brightBgRatio,
+      saturationMean: saturationMean,
+      centerEdgeDensity: centerEdgeDensity,
+      gridLineScore: gridLineScore,
+      aspectRatioNorm: aspectRatioNorm,
+      topBottomBarContrast: topBottomBarContrast,
     );
+  }
+
+  /// Status-bar and navigation-bar masked 64-bit dHash (ignores top 8% and bottom 8%)
+  /// so identical screens with changed clock/battery still cluster together.
+  static String computeContentDHash(img.Image source) {
+    if (source.height < 25) return computeDHash(source);
+    final topCrop = (source.height * 0.08).round();
+    final bottomCrop = (source.height * 0.08).round();
+    final cropH = source.height - topCrop - bottomCrop;
+    if (cropH < 8) return computeDHash(source);
+    final cropped = img.copyCrop(
+      source,
+      x: 0,
+      y: topCrop,
+      width: source.width,
+      height: cropH,
+    );
+    return computeDHash(cropped);
   }
 
   /// Fast 64-bit grayscale difference hash (`9x8` resize -> 16-char hex string).

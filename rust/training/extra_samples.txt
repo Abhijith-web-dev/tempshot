@@ -1,0 +1,10 @@
+# Extra plain-text training lines for TempShot (format: category | text)
+# Edit or append lines here and re-run train_model.exe to include them in the 1M training stream.
+payment | BHIM UPI Payment Successful ₹1,450 Paid to Kirana Store UTR 519283746102
+bills | Reliance JioFiber Monthly Broadband Tax Invoice GSTIN 27AABCU9603R1ZM Amount Due ₹1,178
+medical | Apollo Diagnostics Lipid Profile Blood Test Report HbA1c 5.8% Dr. Mehta
+ticket | IndiGo Boarding Pass PNR K9M4P2 Gate 14 Seat 12A BLR to DEL Departure 06:45
+food_orders | Zomato Order Delivered Paneer Butter Masala Garlic Naan Total ₹365
+code_errors | flutter: Error: NoSuchMethodError: The method '[]' was called on null Stack trace #0
+todo | [ ] Renew car insurance [x] Submit tax proof [ ] Book dentist appointment
+protected | Unique Identification Authority of India Aadhaar DOB 12/05/1995 Male

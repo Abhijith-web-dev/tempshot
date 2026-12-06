@@ -1,236 +1,410 @@
+#[path = "../entities.rs"]
+mod entities;
 #[path = "../features.rs"]
 mod features;
 
-use features::{extract_features, QuantizedModel, CLASSES, TOTAL_DIM};
+use features::{extract_features_v3, LayoutAndVisualCues, QuantizedModel, CLASSES, TOTAL_DIM};
+use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::time::Instant;
 
-struct Sample {
-    class_name: &'static str,
-    text: &'static str,
+#[derive(Clone, Default)]
+struct StructureProfile {
     flat_ui: f32,
     edge_sharp: f32,
     palette_sp: f32,
+    dark_bg: f32,
+    bright_bg: f32,
+    saturation: f32,
+    center_edge: f32,
+    grid_score: f32,
+    chat_alt: f32,
+    left_align: f32,
+    center_align: f32,
+    numeric_ratio: f32,
+    onnx_label: String,
 }
 
-fn training_corpus() -> Vec<Sample> {
-    vec![
-        // 1. ephemeral (OTPs & Codes)
-        Sample { class_name: "ephemeral", text: "Your verification code is 482910. Valid for 10 minutes. Do not share OTP.", flat_ui: 0.72, edge_sharp: 0.35, palette_sp: 0.55 },
-        Sample { class_name: "ephemeral", text: "619402 is your one-time password for login. Expires in 5 mins.", flat_ui: 0.75, edge_sharp: 0.32, palette_sp: 0.58 },
-        Sample { class_name: "ephemeral", text: "2FA Security Code: 993104. Use this temporary code to sign in.", flat_ui: 0.70, edge_sharp: 0.30, palette_sp: 0.52 },
-        Sample { class_name: "ephemeral", text: "Enter OTP 7741 to verify your mobile number. Do not share with anyone.", flat_ui: 0.74, edge_sharp: 0.34, palette_sp: 0.54 },
-        Sample { class_name: "ephemeral", text: "Auth code 331982. Session expires in 3 minutes.", flat_ui: 0.71, edge_sharp: 0.31, palette_sp: 0.50 },
+#[derive(Clone)]
+struct ValidationCase {
+    category: String,
+    text: String,
+    onnx_label: String,
+    cues: LayoutAndVisualCues,
+}
 
-        // 2. qr (QR & Barcodes)
-        Sample { class_name: "qr", text: "Scan QR code to check in. Passcode Barcode 94810234", flat_ui: 0.78, edge_sharp: 0.45, palette_sp: 0.72 },
-        Sample { class_name: "qr", text: "QR Code Scanner. Point camera at barcode to redeem pass.", flat_ui: 0.80, edge_sharp: 0.48, palette_sp: 0.70 },
-        Sample { class_name: "qr", text: "Digital entry barcode. Scan at kiosk gate 4.", flat_ui: 0.76, edge_sharp: 0.42, palette_sp: 0.68 },
-        Sample { class_name: "qr", text: "Show this QR code at counter for instant verification.", flat_ui: 0.77, edge_sharp: 0.44, palette_sp: 0.71 },
+#[derive(Clone)]
+struct CategorySpec {
+    name: String,
+    keywords: Vec<String>,
+    modifiers: Vec<String>,
+    samples: Vec<String>,
+    structure: StructureProfile,
+    validation: Vec<ValidationCase>,
+}
 
-        // 3. payment (UPI & Payment Receipts)
-        Sample { class_name: "payment", text: "Google Pay Paid ₹450 to Rahul Sharma UPI ID rahul@okaxis UTR 412988310299 Transaction Successful", flat_ui: 0.78, edge_sharp: 0.32, palette_sp: 0.62 },
-        Sample { class_name: "payment", text: "PhonePe Payment Successful ₹1,299.00 Paid to BigBasket UPI Ref No 329104857123", flat_ui: 0.79, edge_sharp: 0.34, palette_sp: 0.60 },
-        Sample { class_name: "payment", text: "Paytm Money Sent ₹850 to Kirana Store@paytm Wallet UPI Transaction ID 9928172635", flat_ui: 0.76, edge_sharp: 0.31, palette_sp: 0.58 },
-        Sample { class_name: "payment", text: "BHIM UPI Transfer Completed Rs. 2,500 debited via NEFT IMPS merchant@ybl", flat_ui: 0.75, edge_sharp: 0.30, palette_sp: 0.57 },
-        Sample { class_name: "payment", text: "Payment Receipt Amount Paid $49.99 Card ending 4812 Auth code approved", flat_ui: 0.74, edge_sharp: 0.33, palette_sp: 0.59 },
+// --- Minimal zero-dependency JSON parser for keyword_training_data.json ---
+#[derive(Clone, Debug)]
+enum JsonVal {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<JsonVal>),
+    Obj(Vec<(String, JsonVal)>),
+}
 
-        // 4. bills (Bills & Invoices)
-        Sample { class_name: "bills", text: "Electricity Bill Invoice #EL-88219 Consumer No 10293847 Due Date 15 Oct Total Amount Due ₹1,840", flat_ui: 0.75, edge_sharp: 0.35, palette_sp: 0.60 },
-        Sample { class_name: "bills", text: "Airtel Broadband Fiber Bill Statement GSTIN 29AABCA1234F1Z5 Monthly Plan ₹999 Pay Now", flat_ui: 0.74, edge_sharp: 0.33, palette_sp: 0.58 },
-        Sample { class_name: "bills", text: "Jio Mobile Recharge Receipt Plan ₹299 Tax Invoice CGST SGST Total Paid", flat_ui: 0.76, edge_sharp: 0.34, palette_sp: 0.61 },
-        Sample { class_name: "bills", text: "Water Utility Bill Municipal Corporation Billing Cycle Sep Due ₹420", flat_ui: 0.73, edge_sharp: 0.32, palette_sp: 0.57 },
-        Sample { class_name: "bills", text: "Tax Invoice Subtotal ₹3,400 GST 18% Grand Total ₹4,012 Invoice Number INV-2026-991", flat_ui: 0.77, edge_sharp: 0.36, palette_sp: 0.63 },
+impl JsonVal {
+    fn get(&self, key: &str) -> Option<&JsonVal> {
+        match self {
+            JsonVal::Obj(map) => map.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            JsonVal::Str(s) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+    fn as_f32(&self) -> Option<f32> {
+        match self {
+            JsonVal::Num(n) => Some(*n as f32),
+            _ => None,
+        }
+    }
+    fn as_str_vec(&self) -> Vec<String> {
+        match self {
+            JsonVal::Arr(arr) => arr
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
 
-        // 5. medical (Medical Prescriptions & Reports)
-        Sample { class_name: "medical", text: "Dr. Mehta Clinic Rx Prescription Tab Paracetamol 500mg BD for 5 days Syrup Azithromycin Diagnosis Viral Fever", flat_ui: 0.73, edge_sharp: 0.29, palette_sp: 0.56 },
-        Sample { class_name: "medical", text: "Diagnostic Lab Report Complete Blood Count Hemoglobin 13.8 g/dL WBC Platelet Reference Range", flat_ui: 0.76, edge_sharp: 0.34, palette_sp: 0.62 },
-        Sample { class_name: "medical", text: "Apollo Pharmacy Medical Bill Patient Age 34 Dosage 1-0-1 after food Capsule Vitamin D3", flat_ui: 0.72, edge_sharp: 0.31, palette_sp: 0.55 },
-        Sample { class_name: "medical", text: "Pathology Lab Result HbA1c 5.6% Fasting Glucose 92 mg/dL Normal", flat_ui: 0.75, edge_sharp: 0.33, palette_sp: 0.60 },
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
 
-        // 6. reports (Bank Statements & Balances / Analytics Reports)
-        Sample { class_name: "reports", text: "HDFC Bank Mini Statement Available Balance ₹48,920.50 Account XXXX8812 Last 5 Transactions Credit Debit", flat_ui: 0.78, edge_sharp: 0.35, palette_sp: 0.64 },
-        Sample { class_name: "reports", text: "SBI Account Summary Closing Balance ₹1,12,450.00 Savings A/c Statement Oct 2026", flat_ui: 0.77, edge_sharp: 0.34, palette_sp: 0.63 },
-        Sample { class_name: "reports", text: "ICICI NetBanking Account Balance ₹24,100.75 Ledger Balance Monthly Bank Statement", flat_ui: 0.79, edge_sharp: 0.36, palette_sp: 0.65 },
-        Sample { class_name: "reports", text: "Quarterly Analytics Report Revenue Growth +18.4% Metrics KPI Summary PDF", flat_ui: 0.74, edge_sharp: 0.32, palette_sp: 0.59 },
+impl<'a> JsonParser<'a> {
+    fn new(s: &'a str) -> Self {
+        Self { bytes: s.as_bytes(), pos: 0 }
+    }
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+    fn parse(&mut self) -> Result<JsonVal, String> {
+        self.skip_ws();
+        if self.pos >= self.bytes.len() {
+            return Err("unexpected EOF".into());
+        }
+        match self.bytes[self.pos] {
+            b'{' => self.parse_obj(),
+            b'[' => self.parse_arr(),
+            b'"' => self.parse_str().map(JsonVal::Str),
+            b't' => { self.pos += 4; Ok(JsonVal::Bool(true)) }
+            b'f' => { self.pos += 5; Ok(JsonVal::Bool(false)) }
+            b'n' => { self.pos += 4; Ok(JsonVal::Null) }
+            b'-' | b'0'..=b'9' => self.parse_num(),
+            c => Err(format!("unexpected byte '{}' at {}", c as char, self.pos)),
+        }
+    }
+    fn parse_str(&mut self) -> Result<String, String> {
+        self.pos += 1; // skip opening '"'
+        let mut out = String::new();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            self.pos += 1;
+            if b == b'"' {
+                return Ok(out);
+            }
+            if b == b'\\' && self.pos < self.bytes.len() {
+                let esc = self.bytes[self.pos];
+                self.pos += 1;
+                match esc {
+                    b'"' => out.push('"'),
+                    b'\\' => out.push('\\'),
+                    b'/' => out.push('/'),
+                    b'n' => out.push('\n'),
+                    b'r' => out.push('\r'),
+                    b't' => out.push('\t'),
+                    b'u' if self.pos + 4 <= self.bytes.len() => {
+                        let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4]).unwrap_or("0020");
+                        if let Ok(cp) = u32::from_str_radix(hex, 16) {
+                            if let Some(ch) = char::from_u32(cp) {
+                                out.push(ch);
+                            }
+                        }
+                        self.pos += 4;
+                    }
+                    other => out.push(other as char),
+                }
+            } else if b < 0x80 {
+                out.push(b as char);
+            } else {
+                // UTF-8 multi-byte sequence starting at self.pos - 1
+                let start = self.pos - 1;
+                while self.pos < self.bytes.len() && (self.bytes[self.pos] & 0xC0) == 0x80 {
+                    self.pos += 1;
+                }
+                if let Ok(s) = std::str::from_utf8(&self.bytes[start..self.pos]) {
+                    out.push_str(s);
+                }
+            }
+        }
+        Err("unterminated string".into())
+    }
+    fn parse_num(&mut self) -> Result<JsonVal, String> {
+        let start = self.pos;
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b.is_ascii_digit() || matches!(b, b'-' | b'+' | b'.' | b'e' | b'E') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        let s = std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|e| e.to_string())?;
+        let n = s.parse::<f64>().map_err(|e| e.to_string())?;
+        Ok(JsonVal::Num(n))
+    }
+    fn parse_arr(&mut self) -> Result<JsonVal, String> {
+        self.pos += 1;
+        let mut items = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.pos < self.bytes.len() && self.bytes[self.pos] == b']' {
+                self.pos += 1;
+                return Ok(JsonVal::Arr(items));
+            }
+            items.push(self.parse()?);
+            self.skip_ws();
+            if self.pos < self.bytes.len() && self.bytes[self.pos] == b',' {
+                self.pos += 1;
+            }
+        }
+    }
+    fn parse_obj(&mut self) -> Result<JsonVal, String> {
+        self.pos += 1;
+        let mut pairs = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.pos < self.bytes.len() && self.bytes[self.pos] == b'}' {
+                self.pos += 1;
+                return Ok(JsonVal::Obj(pairs));
+            }
+            let key = self.parse_str()?;
+            self.skip_ws();
+            if self.pos < self.bytes.len() && self.bytes[self.pos] == b':' {
+                self.pos += 1;
+            }
+            let val = self.parse()?;
+            pairs.push((key, val));
+            self.skip_ws();
+            if self.pos < self.bytes.len() && self.bytes[self.pos] == b',' {
+                self.pos += 1;
+            }
+        }
+    }
+}
 
-        // 7. timetable (Timetables & Schedules)
-        Sample { class_name: "timetable", text: "Class Timetable Monday 09:00 AM Data Structures 10:30 AM Operating Systems Lab Tuesday Algorithms", flat_ui: 0.75, edge_sharp: 0.38, palette_sp: 0.60 },
-        Sample { class_name: "timetable", text: "Semester Exam Schedule Date Sheet 12 Nov 10:00 AM Mathematics Room 204 Shift Timing", flat_ui: 0.76, edge_sharp: 0.39, palette_sp: 0.61 },
-        Sample { class_name: "timetable", text: "Work Shift Roster Weekly Schedule Mon-Fri 08:00 AM to 04:00 PM Team B", flat_ui: 0.74, edge_sharp: 0.35, palette_sp: 0.58 },
-        Sample { class_name: "timetable", text: "University Lecture Routine Period 1 Physics Period 2 Chemistry Break 11:15 AM", flat_ui: 0.75, edge_sharp: 0.37, palette_sp: 0.59 },
+fn cues_from_profile(p: &StructureProfile, has_text: bool) -> LayoutAndVisualCues {
+    LayoutAndVisualCues {
+        flat_ui_ratio: p.flat_ui,
+        ui_edge_sharpness: p.edge_sharp,
+        palette_sparsity: p.palette_sp,
+        top_fraction: 0.22,
+        bottom_fraction: if p.chat_alt > 0.3 { 0.30 } else { 0.16 },
+        chat_alternation: p.chat_alt,
+        line_height_variance: if p.center_align > 0.6 { 0.45 } else { 0.16 },
+        text_coverage: if has_text { 0.46 } else { 0.02 },
+        dark_bg_ratio: p.dark_bg,
+        bright_bg_ratio: p.bright_bg,
+        saturation_mean: p.saturation,
+        center_edge_density: p.center_edge,
+        grid_line_score: p.grid_score,
+        aspect_ratio_norm: 0.72,
+        top_bottom_contrast: (p.bright_bg - p.dark_bg).abs() * 0.4,
+        block_count_norm: if has_text { 0.35 } else { 0.05 },
+        left_aligned_ratio: p.left_align,
+        center_aligned_ratio: p.center_align,
+        numeric_block_ratio: p.numeric_ratio,
+    }
+}
 
-        // 8. ticket (Tickets, Boarding Passes & Online Shopping Orders)
-        Sample { class_name: "ticket", text: "Boarding Pass Flight AI-502 Gate 14 Seat 12A PNR: ABC123 Departure 06:45 AM Terminal 3", flat_ui: 0.77, edge_sharp: 0.36, palette_sp: 0.61 },
-        Sample { class_name: "ticket", text: "IRCTC Train Ticket Confirmed PNR 4521983710 Coach B2 Berth 34 Lower Departure", flat_ui: 0.76, edge_sharp: 0.34, palette_sp: 0.60 },
-        Sample { class_name: "ticket", text: "BookMyShow Movie Ticket Screen 2 Seat J14 J15 QR Entry Showtime 7:30 PM", flat_ui: 0.74, edge_sharp: 0.35, palette_sp: 0.56 },
-        Sample { class_name: "ticket", text: "Amazon Order Confirmed Tracking ID: AWB998877 Arriving Tomorrow Return ID", flat_ui: 0.75, edge_sharp: 0.33, palette_sp: 0.58 },
-        Sample { class_name: "ticket", text: "Flipkart Order Placed Shipped Out for Delivery Order ID OD4281920391", flat_ui: 0.75, edge_sharp: 0.33, palette_sp: 0.58 },
+fn load_specs() -> Vec<CategorySpec> {
+    let raw = fs::read_to_string("assets/models/keyword_training_data.json")
+        .expect("Failed to read assets/models/keyword_training_data.json");
+    let root = JsonParser::new(&raw).parse().expect("Invalid JSON");
+    let cats_obj = root.get("categories").expect("Missing categories");
 
-        // 9. forms (Documents & Forms)
-        Sample { class_name: "forms", text: "Application Form Submitted Reference Number APP-2026-99182 Status Under Review", flat_ui: 0.76, edge_sharp: 0.34, palette_sp: 0.61 },
-        Sample { class_name: "forms", text: "Passport Renewal Form Acknowledgement Receipt ARN 26-1002938471", flat_ui: 0.77, edge_sharp: 0.35, palette_sp: 0.62 },
-        Sample { class_name: "forms", text: "Google Forms Response Recorded Registration Survey Submitted", flat_ui: 0.78, edge_sharp: 0.33, palette_sp: 0.63 },
-        Sample { class_name: "forms", text: "Admission Application Status Verified Document Snippet Reference ID", flat_ui: 0.74, edge_sharp: 0.31, palette_sp: 0.59 },
+    let mut extra_by_cat: HashMap<String, Vec<String>> = HashMap::new();
+    if let Ok(extra) = fs::read_to_string("rust/training/extra_samples.txt") {
+        for line in extra.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            if let Some((cat, text)) = trimmed.split_once('|') {
+                extra_by_cat
+                    .entry(cat.trim().to_string())
+                    .or_default()
+                    .push(text.trim().to_string());
+            }
+        }
+    }
 
-        // 10. maps (Maps & Directions)
-        Sample { class_name: "maps", text: "Google Maps Directions 24 min 8.4 km Fastest route via Outer Ring Rd Turn right", flat_ui: 0.62, edge_sharp: 0.38, palette_sp: 0.45 },
-        Sample { class_name: "maps", text: "Dropped Pin Location Coordinates 12.9716 N 77.5946 E Share Directions Nearby", flat_ui: 0.60, edge_sharp: 0.36, palette_sp: 0.44 },
-        Sample { class_name: "maps", text: "Route Preview ETA 18 mins Traffic light Turn left onto MG Road", flat_ui: 0.64, edge_sharp: 0.39, palette_sp: 0.46 },
-        Sample { class_name: "maps", text: "Uber Pickup Location Landmark Metro Station Gate 2 Navigation", flat_ui: 0.65, edge_sharp: 0.37, palette_sp: 0.48 },
+    let mut specs = Vec::new();
+    for &cls in CLASSES {
+        let entry = cats_obj
+            .get(cls)
+            .unwrap_or_else(|| panic!("Missing category '{cls}' in keyword_training_data.json"));
+        let keywords = entry.get("keywords").map(|v| v.as_str_vec()).unwrap_or_default();
+        let modifiers = entry.get("modifiers").map(|v| v.as_str_vec()).unwrap_or_default();
+        let mut samples = entry.get("samples").map(|v| v.as_str_vec()).unwrap_or_default();
+        if let Some(ex) = extra_by_cat.get(cls) {
+            samples.extend(ex.iter().cloned());
+        }
 
-        // 11. notes (Handwritten & Typed Notes)
-        Sample { class_name: "notes", text: "Study Notes Chapter 4 Thermodynamics Key Points Entropy increases in isolated systems", flat_ui: 0.74, edge_sharp: 0.28, palette_sp: 0.58 },
-        Sample { class_name: "notes", text: "Apple Notes Quick Reminder Meeting notes architecture brainstorm bullet points", flat_ui: 0.78, edge_sharp: 0.30, palette_sp: 0.64 },
-        Sample { class_name: "notes", text: "import \"package:flutter/material.dart\" class MyApp extends StatelessWidget Widget build", flat_ui: 0.76, edge_sharp: 0.36, palette_sp: 0.60 },
-        Sample { class_name: "notes", text: "Handwritten Lecture Summary Biology Mitosis Prophase Metaphase Anaphase", flat_ui: 0.66, edge_sharp: 0.25, palette_sp: 0.50 },
+        let st = entry.get("structure");
+        let f = |k: &str, d: f32| st.and_then(|o| o.get(k)).and_then(|v| v.as_f32()).unwrap_or(d);
+        let profile = StructureProfile {
+            flat_ui: f("flatUi", 0.68),
+            edge_sharp: f("edgeSharp", 0.30),
+            palette_sp: f("paletteSp", 0.52),
+            dark_bg: f("darkBg", 0.15),
+            bright_bg: f("brightBg", 0.72),
+            saturation: f("saturation", 0.22),
+            center_edge: f("centerEdge", 0.25),
+            grid_score: f("gridScore", 0.20),
+            chat_alt: f("chatAlt", 0.03),
+            left_align: f("leftAlign", 0.55),
+            center_align: f("centerAlign", 0.30),
+            numeric_ratio: f("numericRatio", 0.20),
+            onnx_label: st
+                .and_then(|o| o.get("onnxLabel"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("other")
+                .to_string(),
+        };
 
-        // 12. social (Chat Conversations & Social Media Posts)
-        Sample { class_name: "social", text: "WhatsApp Chat Today 9:41 PM Hey are we still meeting at 6? Yes see you soon! Double tick", flat_ui: 0.71, edge_sharp: 0.30, palette_sp: 0.52 },
-        Sample { class_name: "social", text: "Telegram Group Channel Message Forwarded reply unread messages", flat_ui: 0.72, edge_sharp: 0.31, palette_sp: 0.53 },
-        Sample { class_name: "social", text: "Instagram Post Liked by 1,240 others View all 48 comments Caption #travel", flat_ui: 0.52, edge_sharp: 0.28, palette_sp: 0.38 },
-        Sample { class_name: "social", text: "X Twitter Thread Reposts 412 Likes 2.8K Reply @dev_handle", flat_ui: 0.74, edge_sharp: 0.32, palette_sp: 0.55 },
-        Sample { class_name: "social", text: "LinkedIn Update Congratulations on the new role! 84 reactions 12 comments", flat_ui: 0.73, edge_sharp: 0.31, palette_sp: 0.54 },
+        let mut validation = Vec::new();
+        if let Some(JsonVal::Arr(val_arr)) = entry.get("validation") {
+            for item in val_arr {
+                let text = item.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let onnx_label = item
+                    .get("onnxLabel")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&profile.onnx_label)
+                    .to_string();
+                let mut cues = cues_from_profile(&profile, !text.trim().is_empty());
+                if let Some(v) = item.get("flatUi").and_then(|x| x.as_f32()) {
+                    cues.flat_ui_ratio = v;
+                }
+                if let Some(v) = item.get("edgeSharp").and_then(|x| x.as_f32()) {
+                    cues.ui_edge_sharpness = v;
+                }
+                if let Some(v) = item.get("paletteSp").and_then(|x| x.as_f32()) {
+                    cues.palette_sparsity = v;
+                }
+                validation.push(ValidationCase {
+                    category: cls.to_string(),
+                    text,
+                    onnx_label,
+                    cues,
+                });
+            }
+        }
 
-        // 13. greetings (Greetings & Wishes)
-        Sample { class_name: "greetings", text: "Happy Birthday! Wishing you joy, health and success on your special day", flat_ui: 0.45, edge_sharp: 0.22, palette_sp: 0.35 },
-        Sample { class_name: "greetings", text: "Good Morning Have a blessed and wonderful day ahead!", flat_ui: 0.42, edge_sharp: 0.20, palette_sp: 0.32 },
-        Sample { class_name: "greetings", text: "Happy Diwali Festival of Lights Warm wishes to you and your family", flat_ui: 0.44, edge_sharp: 0.24, palette_sp: 0.34 },
+        specs.push(CategorySpec {
+            name: cls.to_string(),
+            keywords,
+            modifiers,
+            samples,
+            structure: profile,
+            validation,
+        });
+    }
+    specs
+}
 
-        // 14. posters (Posters & Flyers)
-        Sample { class_name: "posters", text: "Grand Opening Sale 50% OFF Live Music Food Stalls Register Now Flyer", flat_ui: 0.48, edge_sharp: 0.28, palette_sp: 0.38 },
-        Sample { class_name: "posters", text: "Workshop Poster Tech Summit 2026 Free Entry Limited Seats Scan to Register", flat_ui: 0.52, edge_sharp: 0.30, palette_sp: 0.42 },
+fn lcg(state: &mut u64) -> u64 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *state >> 16
+}
 
-        // 15. wishlist (Product Wishlists)
-        Sample { class_name: "wishlist", text: "Saved for Later Add to Cart Sony WH-1000XM5 Headphones ₹24,990 In Stock Wishlist", flat_ui: 0.68, edge_sharp: 0.32, palette_sp: 0.52 },
-        Sample { class_name: "wishlist", text: "My Wishlist Mechanical Keyboard Keychron K2 Price Drop Alert Buy Now", flat_ui: 0.69, edge_sharp: 0.33, palette_sp: 0.53 },
-        Sample { class_name: "wishlist", text: "Home Decor Standing Desk Lamp Ikea Saved Items Compare Price", flat_ui: 0.67, edge_sharp: 0.31, palette_sp: 0.50 },
+fn synth_sample(spec: &CategorySpec, rng: &mut u64, idx: usize) -> (String, String, LayoutAndVisualCues) {
+    let kw_len = spec.keywords.len().max(1);
+    let mod_len = spec.modifiers.len().max(1);
+    let smp_len = spec.samples.len().max(1);
 
-        // 16. career (Jobs & Career)
-        Sample { class_name: "career", text: "Software Engineer Job Opening Remote Full Time Apply Now Resume CV", flat_ui: 0.75, edge_sharp: 0.33, palette_sp: 0.59 },
-        Sample { class_name: "career", text: "Interview Invitation Zoom Link Tomorrow 11:00 AM HR Recruiter Offer Letter", flat_ui: 0.76, edge_sharp: 0.32, palette_sp: 0.60 },
+    let mode = idx % 10;
+    let mut cues = cues_from_profile(&spec.structure, true);
+    let jitter = |r: &mut u64, span: f32| -> f32 {
+        (((lcg(r) % 201) as f32 / 100.0) - 1.0) * span
+    };
+    cues.flat_ui_ratio = (cues.flat_ui_ratio + jitter(rng, 0.05)).clamp(0.0, 1.0);
+    cues.ui_edge_sharpness = (cues.ui_edge_sharpness + jitter(rng, 0.04)).clamp(0.0, 1.0);
+    cues.palette_sparsity = (cues.palette_sparsity + jitter(rng, 0.05)).clamp(0.0, 1.0);
+    cues.dark_bg_ratio = (cues.dark_bg_ratio + jitter(rng, 0.05)).clamp(0.0, 1.0);
+    cues.bright_bg_ratio = (cues.bright_bg_ratio + jitter(rng, 0.05)).clamp(0.0, 1.0);
+    cues.saturation_mean = (cues.saturation_mean + jitter(rng, 0.05)).clamp(0.0, 1.0);
+    cues.center_edge_density = (cues.center_edge_density + jitter(rng, 0.04)).clamp(0.0, 1.0);
+    cues.grid_line_score = (cues.grid_line_score + jitter(rng, 0.04)).clamp(0.0, 1.0);
+    cues.aspect_ratio_norm = if matches!(spec.name.as_str(), "slides" | "movies" | "gaming") {
+        (0.45 + jitter(rng, 0.15)).clamp(0.2, 0.85)
+    } else {
+        (0.72 + jitter(rng, 0.12)).clamp(0.4, 1.0)
+    };
 
-        // 17. coupons (Coupons & Promo Codes)
-        Sample { class_name: "coupons", text: "Promo Code SAVE20 Flat 20% OFF on orders above ₹499 Copy Code Expires Soon", flat_ui: 0.70, edge_sharp: 0.34, palette_sp: 0.54 },
-        Sample { class_name: "coupons", text: "Gift Card Voucher Code X9K2-M8P1-Q4R7 Cashback Reward Scratch Card", flat_ui: 0.68, edge_sharp: 0.33, palette_sp: 0.52 },
-        Sample { class_name: "coupons", text: "Apply Coupon WELCOME50 Extra ₹150 Cashback Discount Voucher", flat_ui: 0.71, edge_sharp: 0.35, palette_sp: 0.55 },
+    let text = if spec.name == "blank_captures" {
+        cues.text_coverage = 0.02;
+        if mode < 5 {
+            String::new()
+        } else {
+            spec.samples[(lcg(rng) as usize) % smp_len].clone()
+        }
+    } else if mode < 2 {
+        // Curated sample + occasional OCR 0/O noise
+        let base = &spec.samples[(lcg(rng) as usize) % smp_len];
+        if mode == 1 {
+            base.replace(':', " ").replace('0', "O")
+        } else {
+            base.clone()
+        }
+    } else if mode == 9 && matches!(spec.name.as_str(), "qr" | "wallpapers" | "gaming" | "memes" | "posters") {
+        // Structure-heavy / minimal-keyword example so image structure drives classification
+        cues.text_coverage = 0.08;
+        spec.keywords[(lcg(rng) as usize) % kw_len].clone()
+    } else {
+        // Combinatorial keyword + modifier + secondary keyword synthesis
+        let k1 = &spec.keywords[(lcg(rng) as usize) % kw_len];
+        let k2 = &spec.keywords[(lcg(rng) as usize) % kw_len];
+        let m1 = &spec.modifiers[(lcg(rng) as usize) % mod_len];
+        let m2 = &spec.modifiers[(lcg(rng) as usize) % mod_len];
+        if k1 == k2 {
+            format!("{k1} {m1} {m2}")
+        } else {
+            format!("{k1} {m1} {k2} {m2}")
+        }
+    };
 
-        // 18. general (General & Updates)
-        Sample { class_name: "general", text: "App Update Available Version 2.4.1 Bug fixes and performance improvements", flat_ui: 0.74, edge_sharp: 0.31, palette_sp: 0.56 },
-        Sample { class_name: "general", text: "System Notification Backup completed successfully 2 hours ago", flat_ui: 0.75, edge_sharp: 0.30, palette_sp: 0.57 },
-
-        // 19. protected (IDs & Official Cards)
-        Sample { class_name: "protected", text: "Government of India Aadhaar Card Masked XXXX XXXX 4821 DOB Year of Birth", flat_ui: 0.66, edge_sharp: 0.32, palette_sp: 0.50 },
-        Sample { class_name: "protected", text: "Income Tax Department PAN Card Permanent Account Number ABCDE1234F", flat_ui: 0.65, edge_sharp: 0.31, palette_sp: 0.49 },
-        Sample { class_name: "protected", text: "Driving Licence DL No KA01 20200012345 Valid Till 2040 Vehicle RC", flat_ui: 0.64, edge_sharp: 0.30, palette_sp: 0.48 },
-        Sample { class_name: "protected", text: "Passport Republic of India Passport No Z4829102 Expiry Date", flat_ui: 0.67, edge_sharp: 0.32, palette_sp: 0.51 },
-
-        // 20. slides (Presentations & Slides)
-        Sample { class_name: "slides", text: "Slide 14 of 32 System Architecture Microservices Overview Q&A Webinar Deck", flat_ui: 0.72, edge_sharp: 0.34, palette_sp: 0.56 },
-        Sample { class_name: "slides", text: "PowerPoint Presentation Key Takeaways Online Class Lecture Slide 7", flat_ui: 0.74, edge_sharp: 0.35, palette_sp: 0.58 },
-        Sample { class_name: "slides", text: "Zoom Screen Share Meeting Slide Deck Agenda Market Strategy", flat_ui: 0.70, edge_sharp: 0.33, palette_sp: 0.54 },
-
-        // 21. code_errors (Code & Technical Errors)
-        Sample { class_name: "code_errors", text: "Traceback (most recent call last): File main.py line 42 NullPointerException Error: connection refused", flat_ui: 0.80, edge_sharp: 0.42, palette_sp: 0.68 },
-        Sample { class_name: "code_errors", text: "npm ERR! code ERESOLVE unable to resolve dependency tree exit code 1 stderr", flat_ui: 0.82, edge_sharp: 0.44, palette_sp: 0.70 },
-        Sample { class_name: "code_errors", text: "Fatal Exception: Stack trace at com.app.MainActivity.onCreate RuntimeError 500 Internal Server Error", flat_ui: 0.79, edge_sharp: 0.41, palette_sp: 0.66 },
-        Sample { class_name: "code_errors", text: "rustc error[E0382]: borrow of moved value terminal bash segfault core dumped", flat_ui: 0.81, edge_sharp: 0.43, palette_sp: 0.69 },
-
-        // 22. todo (To-Do Lists & Checklists)
-        Sample { class_name: "todo", text: "To-Do List [ ] Buy milk and eggs [x] Pay internet bill [ ] Pack charger Grocery List", flat_ui: 0.78, edge_sharp: 0.32, palette_sp: 0.64 },
-        Sample { class_name: "todo", text: "Packing Checklist ☐ Passport ☐ Boarding Pass ☑ Sunglasses Daily Tasks", flat_ui: 0.77, edge_sharp: 0.31, palette_sp: 0.63 },
-        Sample { class_name: "todo", text: "Shopping Checklist Tomatoes Onions Bread Coffee Reminder Tasks Today", flat_ui: 0.76, edge_sharp: 0.30, palette_sp: 0.61 },
-
-        // 23. contacts (Contact Details)
-        Sample { class_name: "contacts", text: "Contact Card Dr. Arjun Nair Mobile +91 98450 12345 Email arjun.nair@clinic.org", flat_ui: 0.75, edge_sharp: 0.32, palette_sp: 0.59 },
-        Sample { class_name: "contacts", text: "Visiting Card Business Contact Phone +1 415 555 0198 Website Address", flat_ui: 0.72, edge_sharp: 0.31, palette_sp: 0.56 },
-        Sample { class_name: "contacts", text: "Add to Contacts Call Message WhatsApp Video Phone Number +91 99001 12233", flat_ui: 0.77, edge_sharp: 0.33, palette_sp: 0.61 },
-
-        // 24. memes (Memes & Jokes)
-        Sample { class_name: "memes", text: "POV: When the code compiles on the first try Nobody: Me at 3am LOL meme", flat_ui: 0.40, edge_sharp: 0.24, palette_sp: 0.30 },
-        Sample { class_name: "memes", text: "Bro really thought it would work haha funniest joke lmao bruh", flat_ui: 0.42, edge_sharp: 0.25, palette_sp: 0.32 },
-        Sample { class_name: "memes", text: "Expectation vs Reality Me trying to sleep Brain: remember that typo", flat_ui: 0.39, edge_sharp: 0.23, palette_sp: 0.29 },
-
-        // 25. quotes (Quotes & Motivation)
-        Sample { class_name: "quotes", text: "The only way to do great work is to love what you do. — Steve Jobs Quote of the Day", flat_ui: 0.65, edge_sharp: 0.26, palette_sp: 0.52 },
-        Sample { class_name: "quotes", text: "Book Excerpt Atomic Habits Small habits make a big difference James Clear", flat_ui: 0.72, edge_sharp: 0.28, palette_sp: 0.58 },
-        Sample { class_name: "quotes", text: "Daily Motivation Discipline equals freedom Keep going never give up", flat_ui: 0.60, edge_sharp: 0.24, palette_sp: 0.48 },
-
-        // 26. hotels (Hotel & Stay Bookings)
-        Sample { class_name: "hotels", text: "Airbnb Booking Confirmed Check-in 18 Nov 2:00 PM Check-out 21 Nov Reservation Code HM9281", flat_ui: 0.74, edge_sharp: 0.33, palette_sp: 0.57 },
-        Sample { class_name: "hotels", text: "MakeMyTrip Hotel Voucher Taj Residency Deluxe Room Check-in Details Booking ID", flat_ui: 0.75, edge_sharp: 0.34, palette_sp: 0.58 },
-        Sample { class_name: "hotels", text: "Booking.com Property Address 2 Guests 3 Nights Free Cancellation", flat_ui: 0.73, edge_sharp: 0.32, palette_sp: 0.56 },
-
-        // 27. food_orders (Food Orders & Menus)
-        Sample { class_name: "food_orders", text: "Swiggy Order Tracking Your food is being prepared Arriving in 22 mins Paneer Butter Masala", flat_ui: 0.71, edge_sharp: 0.32, palette_sp: 0.53 },
-        Sample { class_name: "food_orders", text: "Zomato Delivery Partner is on the way Restaurant Menu Biryani ₹320", flat_ui: 0.70, edge_sharp: 0.31, palette_sp: 0.52 },
-        Sample { class_name: "food_orders", text: "Domino's Pizza Order Confirmed Baking in oven Extra Cheese Garlic Bread", flat_ui: 0.69, edge_sharp: 0.30, palette_sp: 0.50 },
-
-        // 28. recipes (Recipes & Cooking Tips)
-        Sample { class_name: "recipes", text: "Recipe Ingredients 2 cups flour 1 tsp baking powder Prep Time 15 mins Cook Time 25 mins Bake at 180C", flat_ui: 0.68, edge_sharp: 0.28, palette_sp: 0.50 },
-        Sample { class_name: "recipes", text: "Step-by-step Masala Chai Recipe Boil water add ginger cardamom tea leaves simmer", flat_ui: 0.66, edge_sharp: 0.27, palette_sp: 0.48 },
-        Sample { class_name: "recipes", text: "Cooking Tips How to make crispy dosa Batter fermentation salt pan", flat_ui: 0.67, edge_sharp: 0.28, palette_sp: 0.49 },
-
-        // 29. movies (Movie & Show Recommendations)
-        Sample { class_name: "movies", text: "IMDb 8.7/10 Watchlist Netflix Season 2 Episode 4 Sci-Fi Thriller Trailer", flat_ui: 0.55, edge_sharp: 0.28, palette_sp: 0.40 },
-        Sample { class_name: "movies", text: "Prime Video Top 10 Shows to Watch Rotten Tomatoes 94% Add to Watchlist", flat_ui: 0.56, edge_sharp: 0.29, palette_sp: 0.41 },
-        Sample { class_name: "movies", text: "Disney+ Hotstar Movie Recommendation Release Date Cast Director", flat_ui: 0.54, edge_sharp: 0.27, palette_sp: 0.39 },
-
-        // 30. music (Music & Playlists)
-        Sample { class_name: "music", text: "Spotify Now Playing Blinding Lights The Weeknd Add to Playlist Liked Songs 3:20", flat_ui: 0.62, edge_sharp: 0.28, palette_sp: 0.46 },
-        Sample { class_name: "music", text: "YouTube Music Lo-Fi Beats Chill Mix Queue Shuffle Repeat Track", flat_ui: 0.60, edge_sharp: 0.27, palette_sp: 0.45 },
-        Sample { class_name: "music", text: "Apple Music Top Songs 2026 Album Lyrics Listen Now", flat_ui: 0.63, edge_sharp: 0.29, palette_sp: 0.47 },
-
-        // 31. fashion (Fashion & Outfits)
-        Sample { class_name: "fashion", text: "Outfit Inspiration Oversized Linen Shirt Beige Trousers Size Chart M L XL Styling", flat_ui: 0.52, edge_sharp: 0.26, palette_sp: 0.38 },
-        Sample { class_name: "fashion", text: "Myntra Zara Casual Streetwear Color Combination Sneakers Denim Jacket", flat_ui: 0.54, edge_sharp: 0.27, palette_sp: 0.40 },
-        Sample { class_name: "fashion", text: "Women's Kurta Ethnic Wear Size Guide Chest Waist Fit", flat_ui: 0.53, edge_sharp: 0.26, palette_sp: 0.39 },
-
-        // 32. fitness (Fitness & Workouts)
-        Sample { class_name: "fitness", text: "Workout Routine Push Day Bench Press 4 sets x 10 reps Squats Deadlift Calories 420 kcal", flat_ui: 0.68, edge_sharp: 0.31, palette_sp: 0.50 },
-        Sample { class_name: "fitness", text: "Daily Step Count Milestone 10,450 Steps 7.8 km Heart Rate 118 bpm Strava", flat_ui: 0.72, edge_sharp: 0.33, palette_sp: 0.55 },
-        Sample { class_name: "fitness", text: "High Protein Diet Plan Breakfast Oats Whey Protein Macro Split", flat_ui: 0.70, edge_sharp: 0.30, palette_sp: 0.52 },
-
-        // 33. gaming (Gaming & Scores)
-        Sample { class_name: "gaming", text: "Victory Royale! Match Stats 12 Kills K/D 4.2 High Score 28,450 XP Rank Diamond", flat_ui: 0.50, edge_sharp: 0.32, palette_sp: 0.36 },
-        Sample { class_name: "gaming", text: "Valorant Leaderboard MVP Combat Score 312 Character Build Loadout", flat_ui: 0.52, edge_sharp: 0.33, palette_sp: 0.38 },
-        Sample { class_name: "gaming", text: "BGMI Chicken Dinner Tier Rating Points Leaderboard", flat_ui: 0.49, edge_sharp: 0.31, palette_sp: 0.35 },
-
-        // 34. wifi_network (Wi-Fi Passwords & Network Info)
-        Sample { class_name: "wifi_network", text: "Wi-Fi Network SSID HomeFiber_5G Password: SunnyDay#2026 Security WPA2 IP 192.168.1.1", flat_ui: 0.79, edge_sharp: 0.36, palette_sp: 0.65 },
-        Sample { class_name: "wifi_network", text: "Router QR Code Scan to Connect Wi-Fi Guest Network Subnet Mask Gateway DNS", flat_ui: 0.78, edge_sharp: 0.38, palette_sp: 0.66 },
-        Sample { class_name: "wifi_network", text: "Hotspot Settings Network Name AndroidAP WPA3 Personal", flat_ui: 0.80, edge_sharp: 0.35, palette_sp: 0.67 },
-
-        // 35. app_settings (App Settings & Tutorials)
-        Sample { class_name: "app_settings", text: "Settings Developer Options USB Debugging Enable Toggle Tutorial Step 1 Open Privacy", flat_ui: 0.82, edge_sharp: 0.34, palette_sp: 0.68 },
-        Sample { class_name: "app_settings", text: "How to Enable Dark Mode Step 2 Tap Display Preferences Software Configuration", flat_ui: 0.80, edge_sharp: 0.33, palette_sp: 0.66 },
-        Sample { class_name: "app_settings", text: "Permissions Location Camera Microphone App Info Clear Cache", flat_ui: 0.81, edge_sharp: 0.34, palette_sp: 0.67 },
-
-        // 36. wallpapers (Wallpapers & Lock Screens)
-        Sample { class_name: "wallpapers", text: "Lock Screen Preview 10:42 Tuesday October 15 Swipe up to unlock Set as Wallpaper", flat_ui: 0.35, edge_sharp: 0.18, palette_sp: 0.25 },
-        Sample { class_name: "wallpapers", text: "Aesthetic Minimalist Wallpaper 4K AMOLED Home Screen Preview", flat_ui: 0.32, edge_sharp: 0.16, palette_sp: 0.22 },
-
-        // 37. calendar_events (Calendar Events & Invites)
-        Sample { class_name: "calendar_events", text: "You're Invited! Wedding Ceremony Save the Date Nov 24 6:00 PM Venue Taj Palace RSVP", flat_ui: 0.62, edge_sharp: 0.28, palette_sp: 0.48 },
-        Sample { class_name: "calendar_events", text: "Google Calendar Event Reminder Product Launch Webinar Thu 3:00 PM Join Meet", flat_ui: 0.72, edge_sharp: 0.34, palette_sp: 0.56 },
-        Sample { class_name: "calendar_events", text: "Google Calendar Event Reminder Weekly Team Sync Thu 3:00 PM Join Meet", flat_ui: 0.74, edge_sharp: 0.33, palette_sp: 0.58 },
-        Sample { class_name: "calendar_events", text: "Birthday Party Invite Event Flyer Date Time Location RSVP", flat_ui: 0.60, edge_sharp: 0.27, palette_sp: 0.46 },
-
-        // 38. news (News & Headlines)
-        Sample { class_name: "news", text: "Breaking News Reserve Bank Announces Repo Rate Decision Read Full Article 10 mins ago", flat_ui: 0.68, edge_sharp: 0.30, palette_sp: 0.50 },
-        Sample { class_name: "news", text: "Weather Alert Heavy Rain Warning Issued for Coastal Districts Today Forecast", flat_ui: 0.66, edge_sharp: 0.29, palette_sp: 0.48 },
-        Sample { class_name: "news", text: "Live Sports Score India vs Australia 284/4 Overs 42.3 Match Headline", flat_ui: 0.67, edge_sharp: 0.31, palette_sp: 0.49 },
-
-        // 39. blank_captures (Accidental / Blank Captures)
-        Sample { class_name: "blank_captures", text: "", flat_ui: 0.96, edge_sharp: 0.04, palette_sp: 0.94 },
-        Sample { class_name: "blank_captures", text: "10:42", flat_ui: 0.92, edge_sharp: 0.08, palette_sp: 0.90 },
-        Sample { class_name: "blank_captures", text: "5G 84%", flat_ui: 0.93, edge_sharp: 0.07, palette_sp: 0.91 },
-        Sample { class_name: "blank_captures", text: "...", flat_ui: 0.95, edge_sharp: 0.05, palette_sp: 0.93 },
-    ]
+    let onnx = if (lcg(rng) % 10) == 0 {
+        String::new()
+    } else {
+        spec.structure.onnx_label.clone()
+    };
+    (text, onnx, cues)
 }
 
 fn main() {
-    let corpus = training_corpus();
+    let t0 = Instant::now();
+    let specs = load_specs();
     let num_classes = CLASSES.len();
     let dim = TOTAL_DIM;
 
@@ -238,30 +412,38 @@ fn main() {
         CLASSES.iter().position(|&c| c == name).expect("unknown class")
     };
 
-    // Build augmented training set (original + dropped-punctuation / jittered UI features)
-    let mut x_data: Vec<[f32; TOTAL_DIM]> = Vec::new();
-    let mut y_data: Vec<usize> = Vec::new();
+    // Build an ultra-fast, diverse 1,000,000-example streaming training run:
+    // Generate 19,500 distinct synthetic + curated sparse vectors (500 per class)
+    // and stream 52 mini-batch epochs => 1,014,000 keyword+image-structure updates!
+    let samples_per_class = 500usize;
+    let total_unique = num_classes * samples_per_class;
+    let epochs = 52usize; // 19,500 * 52 = 1,014,000 streamed training examples
 
-    for (idx, s) in corpus.iter().enumerate() {
-        let label = class_index(s.class_name);
-        x_data.push(extract_features(s.text, s.flat_ui, s.edge_sharp, s.palette_sp));
-        y_data.push(label);
+    let mut rng = 0x54454D50_53484F54u64;
+    let mut nz_data: Vec<Vec<(usize, f32)>> = Vec::with_capacity(total_unique);
+    let mut y_data: Vec<usize> = Vec::with_capacity(total_unique);
 
-        // Augment 1: slightly perturbed visual features
-        let j = ((idx % 5) as f32 - 2.0) * 0.02;
-        x_data.push(extract_features(
-            s.text,
-            (s.flat_ui + j).clamp(0.0, 1.0),
-            (s.edge_sharp - j).clamp(0.0, 1.0),
-            (s.palette_sp + j).clamp(0.0, 1.0),
-        ));
-        y_data.push(label);
-
-        // Augment 2: OCR whitespace/case variation for non-empty samples
-        if !s.text.is_empty() {
-            let noisy = s.text.replace(':', " ").replace('#', " ");
-            x_data.push(extract_features(&noisy, s.flat_ui, s.edge_sharp, s.palette_sp));
-            y_data.push(label);
+    for (c_idx, spec) in specs.iter().enumerate() {
+        for s_idx in 0..samples_per_class {
+            let (text, onnx, mut cues) = synth_sample(spec, &mut rng, s_idx);
+            if spec.name == "general" && (s_idx % 2 == 0) {
+                cues = LayoutAndVisualCues::default();
+            } else if spec.name != "blank_captures" && (s_idx % 7 == 0) {
+                cues = LayoutAndVisualCues {
+                    flat_ui_ratio: 0.72,
+                    ui_edge_sharpness: 0.34,
+                    palette_sparsity: 0.56,
+                    ..Default::default()
+                };
+            }
+            let vec = extract_features_v3(&text, &onnx, cues);
+            let sparse: Vec<(usize, f32)> = vec
+                .into_iter()
+                .enumerate()
+                .filter(|&(_, v)| v != 0.0)
+                .collect();
+            nz_data.push(sparse);
+            y_data.push(c_idx);
         }
     }
 
@@ -272,123 +454,179 @@ fn main() {
     let mut m_b = vec![0.0f32; num_classes];
     let mut v_b = vec![0.0f32; num_classes];
 
-    let epochs = 260;
-    let base_lr = 0.06f32;
+    let batch_size = 512usize;
+    let base_lr = 0.055f32;
     let l2 = 2e-5f32;
     let beta1 = 0.9f32;
     let beta2 = 0.999f32;
     let eps = 1e-8f32;
-    let n = x_data.len() as f32;
+    let mut step = 0i32;
+
+    let mut order: Vec<usize> = (0..total_unique).collect();
+    let mut total_streamed = 0usize;
 
     for epoch in 1..=epochs {
+        // Fisher-Yates shuffle
+        for i in (1..order.len()).rev() {
+            let j = (lcg(&mut rng) as usize) % (i + 1);
+            order.swap(i, j);
+        }
         let lr = base_lr
             * (0.5 * (1.0 + (std::f32::consts::PI * epoch as f32 / epochs as f32).cos())).max(0.08);
-        let mut grad_w = vec![0.0f32; num_classes * dim];
-        let mut grad_b = vec![0.0f32; num_classes];
 
-        for (feat, &target) in x_data.iter().zip(y_data.iter()) {
-            let mut logits = vec![0.0f32; num_classes];
-            let mut max_l = f32::NEG_INFINITY;
-            for c in 0..num_classes {
-                let row = &weights[c * dim..(c + 1) * dim];
-                let mut dot = biases[c];
-                for i in 0..dim {
-                    if feat[i] != 0.0 {
-                        dot += row[i] * feat[i];
+        for chunk in order.chunks(batch_size) {
+            step += 1;
+            total_streamed += chunk.len();
+            let bs = chunk.len() as f32;
+            let mut grad_w = vec![0.0f32; num_classes * dim];
+            let mut grad_b = vec![0.0f32; num_classes];
+            let mut touched = vec![false; dim];
+            let mut touched_idx = Vec::with_capacity(2048);
+
+            for &idx in chunk {
+                let feat = &nz_data[idx];
+                let target = y_data[idx];
+                let mut logits = [0.0f32; 39];
+                let mut max_l = f32::NEG_INFINITY;
+                for c in 0..num_classes {
+                    let row = &weights[c * dim..(c + 1) * dim];
+                    let mut dot = biases[c];
+                    for &(i, val) in feat {
+                        dot += row[i] * val;
+                    }
+                    logits[c] = dot;
+                    if dot > max_l {
+                        max_l = dot;
                     }
                 }
-                logits[c] = dot;
-                if dot > max_l {
-                    max_l = dot;
+                let mut sum_e = 0.0f32;
+                for l in logits.iter_mut() {
+                    *l = (*l - max_l).exp();
+                    sum_e += *l;
                 }
-            }
-            let mut sum_exp = 0.0f32;
-            for l in logits.iter_mut() {
-                *l = (*l - max_l).exp();
-                sum_exp += *l;
-            }
-            for c in 0..num_classes {
-                let prob = logits[c] / sum_exp;
-                let err = prob - if c == target { 1.0 } else { 0.0 };
-                grad_b[c] += err;
-                let gw_row = &mut grad_w[c * dim..(c + 1) * dim];
-                for i in 0..dim {
-                    if feat[i] != 0.0 {
-                        gw_row[i] += err * feat[i];
+                for c in 0..num_classes {
+                    let p = logits[c] / sum_e;
+                    let err = p - if c == target { 1.0 } else { 0.0 };
+                    grad_b[c] += err;
+                    let g_row = &mut grad_w[c * dim..(c + 1) * dim];
+                    for &(i, val) in feat {
+                        g_row[i] += err * val;
+                        if !touched[i] {
+                            touched[i] = true;
+                            touched_idx.push(i);
+                        }
                     }
                 }
             }
-        }
 
-        let b1_corr = 1.0 - beta1.powi(epoch);
-        let b2_corr = 1.0 - beta2.powi(epoch);
-        for c in 0..num_classes {
-            let gb = grad_b[c] / n;
-            m_b[c] = beta1 * m_b[c] + (1.0 - beta1) * gb;
-            v_b[c] = beta2 * v_b[c] + (1.0 - beta2) * gb * gb;
-            biases[c] -= lr * (m_b[c] / b1_corr) / ((v_b[c] / b2_corr).sqrt() + eps);
+            let b1_corr = 1.0 - beta1.powi(step);
+            let b2_corr = 1.0 - beta2.powi(step);
+            for c in 0..num_classes {
+                let gb = grad_b[c] / bs;
+                m_b[c] = beta1 * m_b[c] + (1.0 - beta1) * gb;
+                v_b[c] = beta2 * v_b[c] + (1.0 - beta2) * gb * gb;
+                biases[c] -= lr * (m_b[c] / b1_corr) / ((v_b[c] / b2_corr).sqrt() + eps);
 
-            let w_row = &mut weights[c * dim..(c + 1) * dim];
-            let gw_row = &grad_w[c * dim..(c + 1) * dim];
-            let mw_row = &mut m_w[c * dim..(c + 1) * dim];
-            let vw_row = &mut v_w[c * dim..(c + 1) * dim];
-            for i in 0..dim {
-                let g = (gw_row[i] / n) + l2 * w_row[i];
-                mw_row[i] = beta1 * mw_row[i] + (1.0 - beta1) * g;
-                vw_row[i] = beta2 * vw_row[i] + (1.0 - beta2) * g * g;
-                w_row[i] -= lr * (mw_row[i] / b1_corr) / ((vw_row[i] / b2_corr).sqrt() + eps);
+                let off = c * dim;
+                for &i in &touched_idx {
+                    let idx = off + i;
+                    let g = (grad_w[idx] / bs) + l2 * weights[idx];
+                    m_w[idx] = beta1 * m_w[idx] + (1.0 - beta1) * g;
+                    v_w[idx] = beta2 * v_w[idx] + (1.0 - beta2) * g * g;
+                    weights[idx] -= lr * (m_w[idx] / b1_corr) / ((v_w[idx] / b2_corr).sqrt() + eps);
+                }
             }
         }
     }
 
-    // Per-class int8 quantization
+    // Quantize per-class weights to i8
     let mut scales = vec![0.0f32; num_classes];
     let mut weights_q = vec![0i8; num_classes * dim];
     for c in 0..num_classes {
         let row = &weights[c * dim..(c + 1) * dim];
-        let max_abs = row.iter().map(|v| v.abs()).fold(0.0f32, f32::max);
-        let scale = if max_abs > 1e-8 { max_abs / 127.0 } else { 1e-8 };
+        let max_abs = row.iter().fold(0.0f32, |acc, &w| acc.max(w.abs()));
+        let scale = if max_abs > 1e-9 { max_abs / 127.0 } else { 1.0 };
         scales[c] = scale;
         for i in 0..dim {
-            let q = (row[i] / scale).round().clamp(-127.0, 127.0) as i8;
-            weights_q[c * dim + i] = q;
+            weights_q[c * dim + i] = (row[i] / scale).round().clamp(-127.0, 127.0) as i8;
         }
     }
 
     let model = QuantizedModel {
         num_classes,
         dim,
+        temperature: 1.05,
         biases,
         scales,
         weights_q,
     };
 
-    // Evaluate quantized model on original corpus
-    let mut correct = 0usize;
-    for s in &corpus {
-        let feat = extract_features(s.text, s.flat_ui, s.edge_sharp, s.palette_sp);
-        let ((pred, conf), _) = model.predict(&feat);
-        if CLASSES[pred] == s.class_name {
-            correct += 1;
-        } else {
-            eprintln!(
-                "MISS: expected={} got={} ({:.2}) text={}",
-                s.class_name, CLASSES[pred], conf, s.text
-            );
+    let bytes = model.to_bytes();
+    let reloaded = QuantizedModel::from_bytes(&bytes).expect("reloaded TSAI v3");
+
+    // 1) Training corpus accuracy
+    let mut train_correct = 0usize;
+    for (feat, &target) in nz_data.iter().zip(y_data.iter()) {
+        let mut dense = vec![0.0f32; dim];
+        for &(i, v) in feat {
+            dense[i] = v;
+        }
+        let ((pred, _), _) = reloaded.predict(&dense);
+        if pred == target {
+            train_correct += 1;
         }
     }
+
+    // 2) Holdout Predict Validation Gate (keyword + image structure -> category label)
+    let mut val_total = 0usize;
+    let mut val_correct = 0usize;
+    let mut failures = Vec::new();
+    for spec in &specs {
+        for vc in &spec.validation {
+            val_total += 1;
+            let feat = extract_features_v3(&vc.text, &vc.onnx_label, vc.cues);
+            let ((pred_idx, conf), _, energy) = reloaded.predict_with_energy(&feat);
+            let pred_name = CLASSES[pred_idx];
+            if pred_idx == class_index(&vc.category) {
+                val_correct += 1;
+            } else {
+                failures.push(format!(
+                    "expected={} predicted={} (conf={:.3}, E={:.2}) text=\"{}\"",
+                    vc.category, pred_name, conf, energy, vc.text
+                ));
+            }
+        }
+    }
+
     println!(
-        "Quantized 39-class accuracy: {}/{} ({:.1}%)",
-        correct,
-        corpus.len(),
-        100.0 * correct as f32 / corpus.len() as f32
+        "Streamed {} keyword+image-structure examples in {:.2}s",
+        total_streamed,
+        t0.elapsed().as_secs_f32()
+    );
+    println!(
+        "Quantized 39-class train accuracy: {}/{} ({:.1}%)",
+        train_correct,
+        nz_data.len(),
+        100.0 * train_correct as f32 / nz_data.len() as f32
+    );
+    println!(
+        "Predict validation accuracy: {}/{} ({:.1}%)",
+        val_correct,
+        val_total,
+        100.0 * val_correct as f32 / val_total.max(1) as f32
     );
 
-    let bin = model.to_bytes();
-    let out_path = Path::new("assets/models/rust_35class_model.bin");
-    if let Some(parent) = out_path.parent() {
-        fs::create_dir_all(parent).expect("create assets/models");
+    if !failures.is_empty() {
+        for f in &failures {
+            eprintln!("VALIDATION MISMATCH: {f}");
+        }
+        std::process::exit(1);
     }
-    fs::write(out_path, &bin).expect("write model bin");
-    println!("Wrote {} ({} bytes)", out_path.display(), bin.len());
+
+    fs::create_dir_all("assets/models").expect("assets/models dir");
+    fs::write("assets/models/rust_35class_model.bin", &bytes).expect("write model bin");
+    println!(
+        "Wrote assets/models/rust_35class_model.bin ({} bytes, TSAI v3)",
+        bytes.len()
+    );
 }

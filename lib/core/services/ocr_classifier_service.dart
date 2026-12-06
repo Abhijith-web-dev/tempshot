@@ -232,7 +232,9 @@ class OcrClassifierService {
         shouldAutoKeep: false,
         onnxScreenLabel: onnxPred.screenLabel,
         onnxScreenConfidence: onnxPred.screenConfidence,
-        contentHash: onnxPred.dHash,
+        contentHash: onnxPred.contentDHash.isNotEmpty
+            ? onnxPred.contentDHash
+            : onnxPred.dHash,
         hasUiChrome: false,
         textLineCount: 0,
         confidence: 0.5,
@@ -240,10 +242,53 @@ class OcrClassifierService {
       );
     }
 
+    if (onnxPred != null &&
+        onnxPred.flatUiRatio >= 0.92 &&
+        onnxPred.uiEdgeSharpness < 0.03) {
+      return ClassificationResult(
+        category: ScreenshotCategory.blankCaptures.id,
+        extractedText: '',
+        ttl: Duration(hours: ScreenshotCategory.blankCaptures.defaultTtlHours),
+        shouldAutoKeep: false,
+        onnxScreenLabel: onnxPred.screenLabel,
+        onnxScreenConfidence: onnxPred.screenConfidence,
+        contentHash: onnxPred.contentDHash.isNotEmpty
+            ? onnxPred.contentDHash
+            : onnxPred.dHash,
+        hasUiChrome: false,
+        textLineCount: 0,
+        confidence: 0.94,
+        shouldStoreConfirmed: true,
+      );
+    }
+
+    if (onnxPred != null &&
+        onnxPred.screenConfidence >= 0.86 &&
+        onnxPred.screenLabel == 'game') {
+      return ClassificationResult(
+        category: ScreenshotCategory.gaming.id,
+        extractedText: '',
+        ttl: Duration(hours: ScreenshotCategory.gaming.defaultTtlHours),
+        shouldAutoKeep: false,
+        onnxScreenLabel: onnxPred.screenLabel,
+        onnxScreenConfidence: onnxPred.screenConfidence,
+        contentHash: onnxPred.contentDHash.isNotEmpty
+            ? onnxPred.contentDHash
+            : onnxPred.dHash,
+        hasUiChrome: true,
+        textLineCount: 0,
+        confidence: onnxPred.screenConfidence,
+        shouldStoreConfirmed: true,
+      );
+    }
+
     final inputImage = InputImage.fromFile(imageFile);
     final recognizedText = await _recognizer.processImage(inputImage);
 
-    final rawText = recognizedText.text;
+    final layout = _extractLayoutMetrics(recognizedText);
+    final rawText = layout.sortedText.isNotEmpty
+        ? layout.sortedText
+        : recognizedText.text;
     final hasUiChrome = _detectSpatialUiChrome(recognizedText);
     final lineCount = rawText
         .split('\n')
@@ -257,12 +302,32 @@ class OcrClassifierService {
       flatUiRatio: onnxPred?.flatUiRatio ?? 0.0,
       uiEdgeSharpness: onnxPred?.uiEdgeSharpness ?? 0.0,
       paletteSparsity: onnxPred?.paletteSparsity ?? 0.0,
+      topFraction: layout.topFraction,
+      bottomFraction: layout.bottomFraction,
+      chatAlternation: layout.chatAlternation,
+      lineHeightVariance: layout.lineHeightVariance,
+      textCoverage: layout.textCoverage,
+      darkBgRatio: onnxPred?.darkBgRatio ?? 0.0,
+      brightBgRatio: onnxPred?.brightBgRatio ?? 0.0,
+      saturationMean: onnxPred?.saturationMean ?? 0.0,
+      centerEdgeDensity: onnxPred?.centerEdgeDensity ?? 0.0,
+      gridLineScore: onnxPred?.gridLineScore ?? 0.0,
+      aspectRatioNorm: onnxPred?.aspectRatioNorm ?? 0.72,
+      topBottomContrast: onnxPred?.topBottomBarContrast ?? 0.0,
+      blockCountNorm: layout.blockCountNorm,
+      leftAlignedRatio: layout.leftAlignedRatio,
+      centerAlignedRatio: layout.centerAlignedRatio,
+      numericBlockRatio: layout.numericBlockRatio,
       hasUiChrome: hasUiChrome,
       customRules: customRules,
       now: now,
     );
 
-    final hash = onnxPred?.dHash ?? '';
+    final hash = onnxPred == null
+        ? ''
+        : (onnxPred.contentDHash.isNotEmpty
+            ? onnxPred.contentDHash
+            : onnxPred.dHash);
     return ClassificationResult(
       category: classified.category,
       extractedText: classified.extractedText,
@@ -275,6 +340,118 @@ class OcrClassifierService {
       textLineCount: lineCount,
       confidence: classified.confidence,
       shouldStoreConfirmed: classified.shouldStoreConfirmed,
+    );
+  }
+
+  static ({
+    String sortedText,
+    double topFraction,
+    double bottomFraction,
+    double chatAlternation,
+    double lineHeightVariance,
+    double textCoverage,
+    double blockCountNorm,
+    double leftAlignedRatio,
+    double centerAlignedRatio,
+    double numericBlockRatio,
+  }) _extractLayoutMetrics(RecognizedText recognizedText) {
+    final blocks = recognizedText.blocks;
+    if (blocks.isEmpty) {
+      return (
+        sortedText: recognizedText.text,
+        topFraction: 0.0,
+        bottomFraction: 0.0,
+        chatAlternation: 0.0,
+        lineHeightVariance: 0.0,
+        textCoverage: 0.0,
+        blockCountNorm: 0.0,
+        leftAlignedRatio: 0.0,
+        centerAlignedRatio: 0.0,
+        numericBlockRatio: 0.0,
+      );
+    }
+
+    var maxRight = 1.0;
+    var maxBottom = 1.0;
+    var totalArea = 0.0;
+    for (final b in blocks) {
+      maxRight = math.max(maxRight, b.boundingBox.right);
+      maxBottom = math.max(maxBottom, b.boundingBox.bottom);
+      totalArea += b.boundingBox.width.abs() * b.boundingBox.height.abs();
+    }
+
+    final sorted = List<TextBlock>.of(blocks)
+      ..sort((a, b) {
+        final dy = a.boundingBox.top - b.boundingBox.top;
+        if (dy.abs() > 14.0) return dy.compareTo(0);
+        return a.boundingBox.left.compareTo(b.boundingBox.left);
+      });
+
+    var topChars = 0;
+    var bottomChars = 0;
+    var totalChars = 0;
+    var alternations = 0;
+    var leftBlocks = 0;
+    var centerBlocks = 0;
+    var numericBlocks = 0;
+    var nonEmptyBlocks = 0;
+    String? prevSide;
+    final heights = <double>[];
+
+    for (final b in sorted) {
+      final trimmed = b.text.trim();
+      final len = trimmed.length;
+      if (len == 0) continue;
+      nonEmptyBlocks++;
+      totalChars += len;
+      final cy = (b.boundingBox.top + b.boundingBox.bottom) * 0.5 / maxBottom;
+      if (cy <= 0.14) topChars += len;
+      if (cy >= 0.86) bottomChars += len;
+
+      final cx = (b.boundingBox.left + b.boundingBox.right) * 0.5 / maxRight;
+      final side = cx < 0.42 ? 'L' : (cx > 0.58 ? 'R' : 'C');
+      if (side == 'L') leftBlocks++;
+      if (side == 'C') centerBlocks++;
+      final digitCount = trimmed.codeUnits.where((c) => c >= 48 && c <= 57).length;
+      if (digitCount * 2 >= len) numericBlocks++;
+      if (side != 'C' && prevSide != null && prevSide != side) {
+        alternations++;
+      }
+      if (side != 'C') prevSide = side;
+
+      for (final line in b.lines) {
+        heights.add(line.boundingBox.height.abs());
+      }
+    }
+
+    var heightVarNorm = 0.0;
+    if (heights.length >= 2) {
+      final meanH = heights.reduce((a, b) => a + b) / heights.length;
+      if (meanH > 1.0) {
+        final variance = heights
+                .map((h) => (h - meanH) * (h - meanH))
+                .reduce((a, b) => a + b) /
+            heights.length;
+        heightVarNorm = (math.sqrt(variance) / meanH).clamp(0.0, 1.0);
+      }
+    }
+
+    return (
+      sortedText: sorted.map((b) => b.text).join('\n'),
+      topFraction: totalChars == 0 ? 0.0 : topChars / totalChars,
+      bottomFraction: totalChars == 0 ? 0.0 : bottomChars / totalChars,
+      chatAlternation: sorted.length <= 1
+          ? 0.0
+          : (alternations / (sorted.length - 1)).clamp(0.0, 1.0),
+      lineHeightVariance: heightVarNorm,
+      textCoverage: (totalArea / (maxRight * maxBottom)).clamp(0.0, 1.0),
+      blockCountNorm: (nonEmptyBlocks / 20.0).clamp(0.0, 1.0),
+      leftAlignedRatio:
+          nonEmptyBlocks == 0 ? 0.0 : (leftBlocks / nonEmptyBlocks).clamp(0.0, 1.0),
+      centerAlignedRatio:
+          nonEmptyBlocks == 0 ? 0.0 : (centerBlocks / nonEmptyBlocks).clamp(0.0, 1.0),
+      numericBlockRatio:
+          nonEmptyBlocks == 0 ? 0.0 : (numericBlocks / nonEmptyBlocks).clamp(0.0, 1.0),
     );
   }
 
@@ -315,6 +492,22 @@ class OcrClassifierService {
     double flatUiRatio = 0.0,
     double uiEdgeSharpness = 0.0,
     double paletteSparsity = 0.0,
+    double topFraction = 0.0,
+    double bottomFraction = 0.0,
+    double chatAlternation = 0.0,
+    double lineHeightVariance = 0.0,
+    double textCoverage = 0.0,
+    double darkBgRatio = 0.0,
+    double brightBgRatio = 0.0,
+    double saturationMean = 0.0,
+    double centerEdgeDensity = 0.0,
+    double gridLineScore = 0.0,
+    double aspectRatioNorm = 0.72,
+    double topBottomContrast = 0.0,
+    double blockCountNorm = 0.0,
+    double leftAlignedRatio = 0.0,
+    double centerAlignedRatio = 0.0,
+    double numericBlockRatio = 0.0,
     List<String> imageLabels = const [],
     bool hasUiChrome = false,
     bool hasCameraExif = false,
@@ -330,7 +523,15 @@ class OcrClassifierService {
           ClassificationKeywords.protectedKeywords,
         ) *
         4;
-    if (_aadhaarRegex.hasMatch(rawText)) protectedScore += 6;
+    for (final match in _aadhaarRegex.allMatches(rawText)) {
+      final digits = match.group(0)!.replaceAll(RegExp(r'\s+'), '');
+      if (RustAiClassifier.verhoeffValid(digits) ||
+          lowerText.contains('aadhaar') ||
+          lowerText.contains('uidai')) {
+        protectedScore += 6;
+        break;
+      }
+    }
     if (_panRegex.hasMatch(rawText)) protectedScore += 6;
 
     if (protectedScore >= 4) {
@@ -770,9 +971,26 @@ class OcrClassifierService {
     // Refine or classify via our custom quantized Rust 39-class AI model.
     final rustPred = RustAiClassifier.instance.predict(
       text: rawText,
+      onnxLabel: onnxScreenLabel ?? '',
       flatUiRatio: flatUiRatio,
       uiEdgeSharpness: uiEdgeSharpness,
       paletteSparsity: paletteSparsity,
+      topFraction: topFraction,
+      bottomFraction: bottomFraction,
+      chatAlternation: chatAlternation,
+      lineHeightVariance: lineHeightVariance,
+      textCoverage: textCoverage,
+      darkBgRatio: darkBgRatio,
+      brightBgRatio: brightBgRatio,
+      saturationMean: saturationMean,
+      centerEdgeDensity: centerEdgeDensity,
+      gridLineScore: gridLineScore,
+      aspectRatioNorm: aspectRatioNorm,
+      topBottomContrast: topBottomContrast,
+      blockCountNorm: blockCountNorm,
+      leftAlignedRatio: leftAlignedRatio,
+      centerAlignedRatio: centerAlignedRatio,
+      numericBlockRatio: numericBlockRatio,
     );
     const specializedRustCategories = <String>{
       'slides',
@@ -811,11 +1029,16 @@ class OcrClassifierService {
       candidate = ScreenshotCategory.blankCaptures;
       baseConfidence = math.max(baseConfidence, rustPred?.confidence ?? 0.90);
     } else if (rustPred != null && rustPred.categoryId != 'general') {
-      if (candidate == ScreenshotCategory.general &&
-          rustPred.confidence >= 0.45) {
-        candidate = ScreenshotCategory.fromId(rustPred.categoryId);
-        baseConfidence = math.max(baseConfidence, rustPred.confidence);
-      } else if (specializedRustCategories.contains(rustPred.categoryId) &&
+      final hasVisualContext =
+          flatUiRatio > 0.0 || uiEdgeSharpness > 0.0 || paletteSparsity > 0.0;
+      final promoThreshold = hasVisualContext ? 0.45 : 0.65;
+      if (candidate == ScreenshotCategory.general) {
+        if (rustPred.confidence >= promoThreshold) {
+          candidate = ScreenshotCategory.fromId(rustPred.categoryId);
+          baseConfidence = math.max(baseConfidence, rustPred.confidence);
+        }
+      } else if ((specializedRustCategories.contains(rustPred.categoryId) ||
+              (rustPred.categoryId == 'social' && chatAlternation >= 0.45)) &&
           rustPred.confidence >= 0.28 &&
           !protectedLegacyBuckets.contains(candidate.id) &&
           !(candidate == ScreenshotCategory.ephemeral &&
@@ -846,6 +1069,11 @@ class OcrClassifierService {
     );
 
     final finalCategory = ScreenshotCategory.fromId(confirmed.confirmedCategory);
+    final selectiveKeep = confirmed.shouldStore &&
+        (rustPred == null ||
+            rustPred.categoryId == 'general' ||
+            !rustPred.isOod ||
+            confirmed.categoryConfidence >= 0.72);
     return _buildResult(
       finalCategory,
       rawText,
@@ -858,7 +1086,7 @@ class OcrClassifierService {
       customRules: customRules,
       overrideTtl: finalCategory == candidate ? overrideTtl : null,
       confidence: confirmed.categoryConfidence,
-      shouldStoreConfirmed: confirmed.shouldStore,
+      shouldStoreConfirmed: selectiveKeep,
     );
   }
 
@@ -899,13 +1127,14 @@ class OcrClassifierService {
     double confidence = 0.7,
     bool shouldStoreConfirmed = true,
   }) {
+    final safeText = _maskAadhaarDigits(rawText);
     final rule = customRules?[category.id];
     final autoKeep = forceAutoKeep ||
         (rule?.autoKeep ?? (category == ScreenshotCategory.medical));
     if (autoKeep) {
       return ClassificationResult(
         category: category.id,
-        extractedText: rawText,
+        extractedText: safeText,
         ttl: null,
         shouldAutoKeep: true,
         confidence: confidence,
@@ -919,12 +1148,23 @@ class OcrClassifierService {
 
     return ClassificationResult(
       category: category.id,
-      extractedText: rawText,
+      extractedText: safeText,
       ttl: ttl,
       shouldAutoKeep: false,
       confidence: confidence,
       shouldStoreConfirmed: shouldStoreConfirmed,
     );
+  }
+
+  static String _maskAadhaarDigits(String text) {
+    return text.replaceAllMapped(_aadhaarRegex, (m) {
+      final raw = m.group(0)!;
+      final digits = raw.replaceAll(RegExp(r'\s+'), '');
+      if (RustAiClassifier.verhoeffValid(digits)) {
+        return 'XXXX XXXX ${digits.substring(8)}';
+      }
+      return raw;
+    });
   }
 
   /// Extracts the first future date (YYYY-MM-DD or DD/MM/YYYY) within 180 days.

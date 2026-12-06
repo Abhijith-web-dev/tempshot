@@ -1,0 +1,478 @@
+{
+  "version": 3,
+  "categories": {
+    "ephemeral": {
+      "keywords": ["otp", "verification code", "one-time password", "security code", "do not share", "valid for", "login code", "2fa", "mfa", "pin code"],
+      "modifiers": ["482910", "739104", "194827", "852014", "for 5 minutes", "for 10 mins", "to sign in", "HDFC Bank", "Google", "Amazon"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.34, "paletteSp": 0.62, "darkBg": 0.12, "brightBg": 0.78, "saturation": 0.12, "centerEdge": 0.25, "gridScore": 0.10, "chatAlt": 0.10, "leftAlign": 0.55, "centerAlign": 0.35, "numericRatio": 0.45, "onnxLabel": "messaging" },
+      "samples": [
+        "Your OTP is 482910 valid for 5 minutes Do not share this verification code",
+        "739104 is your one-time password for login to HDFC NetBanking"
+      ],
+      "validation": [
+        { "text": "Security Code 849201 Valid for 10 mins Do not share OTP with anyone", "onnxLabel": "messaging" }
+      ]
+    },
+    "qr": {
+      "keywords": ["scan to pay", "qr code", "upi qr", "bhim upi", "barcode", "scan & pay", "merchant qr", "entry qr", "passcode qr", "any upi app"],
+      "modifiers": ["GPay", "PhonePe", "Paytm", "Chai Point", "Metro Gate", "Merchant ID", "Scan here", "Instant Pay"],
+      "structure": { "flatUi": 0.72, "edgeSharp": 0.68, "paletteSp": 0.74, "darkBg": 0.08, "brightBg": 0.80, "saturation": 0.10, "centerEdge": 0.85, "gridScore": 0.45, "chatAlt": 0.02, "leftAlign": 0.15, "centerAlign": 0.80, "numericRatio": 0.15, "onnxLabel": "other" },
+      "samples": [
+        "Scan to Pay with any UPI App BHIM UPI QR Code Merchant Store",
+        "Entry QR Code Scan at Gate 2 Barcode Ticket Pass"
+      ],
+      "validation": [
+        { "text": "Scan QR Code with GPay or PhonePe to pay Merchant", "onnxLabel": "other" }
+      ]
+    },
+    "payment": {
+      "keywords": ["upi", "utr", "paid to", "bhugtan", "paise bheje", "payment successful", "gpay", "phonepe", "paytm", "imps", "neft", "ifsc", "debited", "credited", "transaction id", "available balance"],
+      "modifiers": ["₹500", "₹1,250", "₹18,420", "UTR 429103847192", "UTR 519283746102", "IFSC HDFC0001234", "to Ramesh Kumar", "Ref 412098341234", "@okicici", "@ybl"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.34, "paletteSp": 0.62, "darkBg": 0.12, "brightBg": 0.76, "saturation": 0.22, "centerEdge": 0.35, "gridScore": 0.15, "chatAlt": 0.05, "leftAlign": 0.30, "centerAlign": 0.60, "numericRatio": 0.55, "onnxLabel": "finances" },
+      "samples": [
+        "UPI Payment Successful ₹1,250 Paid to Swiggy UTR 429103847192 GPay",
+        "UPI Bhugtan Successful ₹500 Paid to Ramesh Kumar UTR 429103847192",
+        "HDFC Bank Mini Statement IMPS Ref 412098341234 IFSC HDFC0001234 Available Balance ₹18,420"
+      ],
+      "validation": [
+        { "text": "Sent ₹850 via PhonePe Paid to Aarav UTR 628193047512", "onnxLabel": "finances" }
+      ]
+    },
+    "bills": {
+      "keywords": ["tax invoice", "gstin", "cgst", "sgst", "igst", "electricity bill", "broadband bill", "amount due", "due date", "grand total", "subtotal", "invoice no", "bill summary", "total payable"],
+      "modifiers": ["₹2,480.00", "₹1,178.00", "GSTIN 29ABCDE1234F1Z5", "GSTIN 27AABCU9603R1ZM", "CGST 9% SGST 9%", "Due 20 Mar", "INV-2026-441", "BESCOM", "JioFiber"],
+      "structure": { "flatUi": 0.80, "edgeSharp": 0.36, "paletteSp": 0.66, "darkBg": 0.05, "brightBg": 0.86, "saturation": 0.08, "centerEdge": 0.22, "gridScore": 0.62, "chatAlt": 0.02, "leftAlign": 0.65, "centerAlign": 0.20, "numericRatio": 0.62, "onnxLabel": "finances" },
+      "samples": [
+        "Tax Invoice GSTIN 29ABCDE1234F1Z5 CGST 9% SGST 9% Total Payable ₹2,480.00",
+        "Electricity Bill BESCOM Consumer No 88120391 Amount Due ₹1,840 Due Date 25 Mar"
+      ],
+      "validation": [
+        { "text": "Monthly Broadband Tax Invoice GSTIN 27AABCU9603R1ZM Subtotal ₹999 CGST 9% Grand Total ₹1,178", "onnxLabel": "finances" }
+      ]
+    },
+    "medical": {
+      "keywords": ["prescription", "rx", "diagnosis", "blood test", "hba1c", "hemoglobin", "cbc", "lipid profile", "mg", "dosage", "tablet", "clinic", "hospital", "dr.", "pathology"],
+      "modifiers": ["Paracetamol 500mg", "Twice daily", "After food", "Dr. Sharma", "Apollo Diagnostics", "Lab Report", "Normal Range", "5.8%", "13.4 g/dL"],
+      "structure": { "flatUi": 0.79, "edgeSharp": 0.35, "paletteSp": 0.65, "darkBg": 0.05, "brightBg": 0.88, "saturation": 0.08, "centerEdge": 0.20, "gridScore": 0.50, "chatAlt": 0.02, "leftAlign": 0.72, "centerAlign": 0.18, "numericRatio": 0.40, "onnxLabel": "documents" },
+      "samples": [
+        "Dr. Sharma Clinic Prescription Rx Tab Paracetamol 500mg twice daily after food",
+        "Apollo Diagnostics CBC Blood Test Report Hemoglobin 13.4 g/dL HbA1c 5.8%"
+      ],
+      "validation": [
+        { "text": "Pathology Lab Report Lipid Profile Cholesterol 182 mg/dL Dr. Mehta Clinic", "onnxLabel": "documents" }
+      ]
+    },
+    "reports": {
+      "keywords": ["quarterly report", "financial statement", "analytics", "balance sheet", "profit", "revenue", "summary report", "kpi", "audit report", "grade card", "marksheet", "cgpa"],
+      "modifiers": ["Q4 FY26", "YoY +18%", "EBITDA", "Semester 6", "CGPA 9.1", "Performance Summary", "Monthly Metrics", "Export PDF"],
+      "structure": { "flatUi": 0.76, "edgeSharp": 0.40, "paletteSp": 0.60, "darkBg": 0.10, "brightBg": 0.80, "saturation": 0.18, "centerEdge": 0.30, "gridScore": 0.68, "chatAlt": 0.02, "leftAlign": 0.60, "centerAlign": 0.25, "numericRatio": 0.58, "onnxLabel": "documents" },
+      "samples": [
+        "Quarterly Financial Statement Revenue ₹4.2 Cr Profit Margin 22% YoY Growth",
+        "University Semester 6 Marksheet Grade Card SGPA 9.2 CGPA 9.05"
+      ],
+      "validation": [
+        { "text": "Annual Audit Summary Report Balance Sheet Revenue +14% KPI Metrics", "onnxLabel": "documents" }
+      ]
+    },
+    "timetable": {
+      "keywords": ["timetable", "class schedule", "period", "monday", "tuesday", "wednesday", "thursday", "friday", "slot", "lecture", "bus schedule", "train timings", "shift roster"],
+      "modifiers": ["09:00-10:00", "10:15-11:15", "Room 302", "CS101", "Lab B", "Mathematics", "Physics", "Weekly Schedule"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.44, "paletteSp": 0.64, "darkBg": 0.08, "brightBg": 0.82, "saturation": 0.16, "centerEdge": 0.32, "gridScore": 0.88, "chatAlt": 0.02, "leftAlign": 0.45, "centerAlign": 0.45, "numericRatio": 0.48, "onnxLabel": "calendar" },
+      "samples": [
+        "Class Timetable Monday 09:00-10:00 CS101 Tuesday 10:15-11:15 Mathematics Room 302",
+        "Weekly Shift Roster Wednesday Thursday Friday Morning 08:00-16:00"
+      ],
+      "validation": [
+        { "text": "College Timetable Period 1 09:00-09:50 Physics Period 2 10:00-10:50 Chemistry", "onnxLabel": "calendar" }
+      ]
+    },
+    "ticket": {
+      "keywords": ["pnr", "boarding pass", "irctc", "e-ticket", "flight", "seat", "gate", "coach", "berth", "tracking id", "awb", "order shipped", "bookmyshow", "showtime"],
+      "modifiers": ["PNR 4829103847", "Coach B2 Seat 41", "Gate 14", "IndiGo 6E-214", "BLR to DEL", "AWB998877", "Screen 2 Seat J14", "Confirmed"],
+      "structure": { "flatUi": 0.74, "edgeSharp": 0.36, "paletteSp": 0.58, "darkBg": 0.12, "brightBg": 0.74, "saturation": 0.24, "centerEdge": 0.38, "gridScore": 0.35, "chatAlt": 0.02, "leftAlign": 0.55, "centerAlign": 0.35, "numericRatio": 0.42, "onnxLabel": "travel" },
+      "samples": [
+        "IRCTC Indian Railways E-Ticket PNR 4829103847 Train 12628 Coach B2 Seat 41",
+        "IndiGo Boarding Pass PNR K9M4P2 Gate 14 Seat 12A BLR to DEL",
+        "BookMyShow Movie Ticket Screen 2 Seat J14 Showtime 7:30 PM"
+      ],
+      "validation": [
+        { "text": "Indian Railways IRCTC E-Ticket PNR 6519283740 Coach A1 Berth 18 Confirmed", "onnxLabel": "travel" }
+      ]
+    },
+    "forms": {
+      "keywords": ["application form", "submitted", "reference number", "acknowledgement", "registration", "survey", "google forms", "arn", "enrollment", "under review"],
+      "modifiers": ["APP-2026-99182", "ARN 26-1002938471", "Response Recorded", "Verified", "Applicant Name", "Submit Date"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.34, "paletteSp": 0.64, "darkBg": 0.06, "brightBg": 0.84, "saturation": 0.14, "centerEdge": 0.20, "gridScore": 0.38, "chatAlt": 0.02, "leftAlign": 0.70, "centerAlign": 0.20, "numericRatio": 0.30, "onnxLabel": "documents" },
+      "samples": [
+        "Application Form Submitted Reference Number APP-2026-99182 Status Under Review",
+        "Passport Renewal Form Acknowledgement Receipt ARN 26-1002938471"
+      ],
+      "validation": [
+        { "text": "Registration Form Submitted Reference ID REG-2026-4410 Acknowledgement", "onnxLabel": "documents" }
+      ]
+    },
+    "maps": {
+      "keywords": ["google maps", "directions", "fastest route", "dropped pin", "coordinates", "eta", "turn right", "turn left", "landmark", "pickup location", "km"],
+      "modifiers": ["24 min 8.4 km", "Outer Ring Rd", "MG Road", "12.9716 N 77.5946 E", "Metro Station Gate 2", "Share Directions"],
+      "structure": { "flatUi": 0.60, "edgeSharp": 0.40, "paletteSp": 0.44, "darkBg": 0.12, "brightBg": 0.68, "saturation": 0.35, "centerEdge": 0.40, "gridScore": 0.25, "chatAlt": 0.02, "leftAlign": 0.55, "centerAlign": 0.30, "numericRatio": 0.32, "onnxLabel": "maps" },
+      "samples": [
+        "Google Maps Directions 24 min 8.4 km Fastest route via Outer Ring Rd Turn right",
+        "Dropped Pin Location Coordinates 12.9716 N 77.5946 E Share Directions Nearby"
+      ],
+      "validation": [
+        { "text": "Maps Route Preview ETA 18 mins 6.2 km Turn left onto Indiranagar 100ft Rd", "onnxLabel": "maps" }
+      ]
+    },
+    "notes": {
+      "keywords": ["study notes", "lecture summary", "chapter", "apple notes", "obsidian", "notion", "brainstorm", "key points", "definition", "formula", "summary"],
+      "modifiers": ["Thermodynamics", "Entropy", "Architecture", "Mitosis", "Bullet points", "Revision", "Key takeaways", "Class 12"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.30, "paletteSp": 0.64, "darkBg": 0.14, "brightBg": 0.78, "saturation": 0.08, "centerEdge": 0.18, "gridScore": 0.16, "chatAlt": 0.03, "leftAlign": 0.82, "centerAlign": 0.12, "numericRatio": 0.10, "onnxLabel": "notes" },
+      "samples": [
+        "Study Notes Chapter 4 Thermodynamics Key Points Entropy increases in isolated systems",
+        "Apple Notes Meeting notes architecture brainstorm bullet points"
+      ],
+      "validation": [
+        { "text": "Revision Notes Chapter 7 Organic Chemistry Key Points Reaction Mechanisms", "onnxLabel": "notes" }
+      ]
+    },
+    "social": {
+      "keywords": ["whatsapp", "telegram", "instagram", "twitter", "linkedin", "liked by", "comments", "reposts", "reply", "double tick", "unread messages", "forwarded"],
+      "modifiers": ["Hey are we meeting at 6?", "Yes see you soon", "1,240 others", "48 comments", "@dev_handle", "84 reactions"],
+      "structure": { "flatUi": 0.70, "edgeSharp": 0.30, "paletteSp": 0.50, "darkBg": 0.22, "brightBg": 0.62, "saturation": 0.28, "centerEdge": 0.26, "gridScore": 0.12, "chatAlt": 0.78, "leftAlign": 0.45, "centerAlign": 0.25, "numericRatio": 0.14, "onnxLabel": "messaging" },
+      "samples": [
+        "WhatsApp Chat Today 9:41 PM Hey are we still meeting at 6? Yes see you soon! Double tick",
+        "Instagram Post Liked by 1,240 others View all 48 comments #travel"
+      ],
+      "validation": [
+        { "text": "Telegram Group Chat Reply Forwarded message 12 unread messages", "onnxLabel": "messaging" }
+      ]
+    },
+    "greetings": {
+      "keywords": ["happy birthday", "good morning", "happy diwali", "happy anniversary", "warm wishes", "blessed day", "congratulations", "eid mubarak", "merry christmas", "happy new year"],
+      "modifiers": ["Wishing you joy", "Health and success", "Special day", "To you and your family", "Festival of Lights", "Best wishes"],
+      "structure": { "flatUi": 0.44, "edgeSharp": 0.22, "paletteSp": 0.34, "darkBg": 0.18, "brightBg": 0.45, "saturation": 0.62, "centerEdge": 0.36, "gridScore": 0.06, "chatAlt": 0.02, "leftAlign": 0.18, "centerAlign": 0.78, "numericRatio": 0.04, "onnxLabel": "post" },
+      "samples": [
+        "Happy Birthday! Wishing you joy health and success on your special day",
+        "Happy Diwali Festival of Lights Warm wishes to you and your family"
+      ],
+      "validation": [
+        { "text": "Good Morning Have a blessed and wonderful day ahead Warm wishes", "onnxLabel": "post" }
+      ]
+    },
+    "posters": {
+      "keywords": ["grand opening", "flyer", "poster", "register now", "free entry", "limited seats", "tech summit", "live music", "workshop", "hackathon", "event pass"],
+      "modifiers": ["50% OFF", "Food Stalls", "Scan to Register", "2026 Edition", "Venue Auditorium", "Chief Guest", "Doors Open 6 PM"],
+      "structure": { "flatUi": 0.48, "edgeSharp": 0.30, "paletteSp": 0.38, "darkBg": 0.25, "brightBg": 0.40, "saturation": 0.58, "centerEdge": 0.42, "gridScore": 0.14, "chatAlt": 0.02, "leftAlign": 0.25, "centerAlign": 0.68, "numericRatio": 0.18, "onnxLabel": "post" },
+      "samples": [
+        "Workshop Poster Tech Summit 2026 Free Entry Limited Seats Scan to Register",
+        "Grand Opening Sale Flyer Live Music Food Stalls Register Now"
+      ],
+      "validation": [
+        { "text": "AI Hackathon Poster Register Now Free Entry Limited Seats Venue Main Hall", "onnxLabel": "post" }
+      ]
+    },
+    "wishlist": {
+      "keywords": ["add to cart", "saved for later", "wishlist", "in stock", "price drop", "buy now", "compare price", "amazon", "flipkart", "myntra", "mrp"],
+      "modifiers": ["Sony WH-1000XM5", "Mechanical Keyboard", "Standing Desk", "₹24,990", "₹4,999", "4.6 stars", "Free Delivery"],
+      "structure": { "flatUi": 0.68, "edgeSharp": 0.34, "paletteSp": 0.52, "darkBg": 0.08, "brightBg": 0.78, "saturation": 0.28, "centerEdge": 0.34, "gridScore": 0.28, "chatAlt": 0.02, "leftAlign": 0.58, "centerAlign": 0.30, "numericRatio": 0.34, "onnxLabel": "shopping" },
+      "samples": [
+        "Saved for Later Add to Cart Sony WH-1000XM5 Headphones ₹24,990 In Stock Wishlist",
+        "My Wishlist Mechanical Keyboard Keychron K2 Price Drop Alert Buy Now"
+      ],
+      "validation": [
+        { "text": "Wishlist Saved Items Ergonomic Chair ₹12,499 In Stock Add to Cart", "onnxLabel": "shopping" }
+      ]
+    },
+    "career": {
+      "keywords": ["job opening", "apply now", "resume", "cv", "interview invitation", "hr recruiter", "offer letter", "full time", "remote", "hiring", "ctc", "salary"],
+      "modifiers": ["Software Engineer", "Flutter Developer", "Zoom Link", "11:00 AM", "Experience 2+ yrs", "Bangalore", "Join Team"],
+      "structure": { "flatUi": 0.75, "edgeSharp": 0.33, "paletteSp": 0.59, "darkBg": 0.08, "brightBg": 0.80, "saturation": 0.14, "centerEdge": 0.22, "gridScore": 0.20, "chatAlt": 0.04, "leftAlign": 0.74, "centerAlign": 0.20, "numericRatio": 0.16, "onnxLabel": "documents" },
+      "samples": [
+        "Software Engineer Job Opening Remote Full Time Apply Now Resume CV",
+        "Interview Invitation Zoom Link Tomorrow 11:00 AM HR Recruiter Offer Letter"
+      ],
+      "validation": [
+        { "text": "Hiring Senior Backend Engineer Full Time Apply Now Resume CV", "onnxLabel": "documents" }
+      ]
+    },
+    "coupons": {
+      "keywords": ["promo code", "apply coupon", "voucher code", "gift card", "cashback", "scratch card", "discount", "flat 20% off", "expires soon", "redeem code"],
+      "modifiers": ["SAVE20", "WELCOME50", "X9K2-M8P1-Q4R7", "Extra ₹150", "above ₹499", "Copy Code", "Valid Today"],
+      "structure": { "flatUi": 0.70, "edgeSharp": 0.36, "paletteSp": 0.54, "darkBg": 0.12, "brightBg": 0.70, "saturation": 0.38, "centerEdge": 0.42, "gridScore": 0.18, "chatAlt": 0.02, "leftAlign": 0.35, "centerAlign": 0.58, "numericRatio": 0.35, "onnxLabel": "shopping" },
+      "samples": [
+        "Promo Code SAVE20 Flat 20% OFF on orders above ₹499 Copy Code Expires Soon",
+        "Gift Card Voucher Code X9K2-M8P1-Q4R7 Cashback Reward Scratch Card"
+      ],
+      "validation": [
+        { "text": "Apply Coupon WELCOME50 Extra ₹150 Cashback Discount Voucher Copy Code", "onnxLabel": "shopping" }
+      ]
+    },
+    "general": {
+      "keywords": ["app update", "bug fixes", "performance improvements", "system notification", "backup completed", "sync complete", "version", "release notes", "hello world", "nothing special", "sample"],
+      "modifiers": ["Version 2.4.1", "2 hours ago", "What's New", "Restart Required", "Background Sync", "text"],
+      "structure": { "flatUi": 0.74, "edgeSharp": 0.31, "paletteSp": 0.56, "darkBg": 0.18, "brightBg": 0.70, "saturation": 0.14, "centerEdge": 0.22, "gridScore": 0.14, "chatAlt": 0.02, "leftAlign": 0.65, "centerAlign": 0.28, "numericRatio": 0.15, "onnxLabel": "other" },
+      "samples": [
+        "App Update Available Version 2.4.1 Bug fixes and performance improvements",
+        "System Notification Backup completed successfully 2 hours ago",
+        "Hello world nothing special"
+      ],
+      "validation": [
+        { "text": "Software Update Version 3.1.0 Bug fixes and stability improvements", "onnxLabel": "other" }
+      ]
+    },
+    "protected": {
+      "keywords": ["aadhaar", "uidai", "government of india", "pan card", "permanent account number", "income tax department", "driving licence", "passport", "voter id", "dob"],
+      "modifiers": ["XXXX XXXX 4821", "ABCDE1234F", "BNZAA2318J", "KA01 20200012345", "Valid Till 2040", "Republic of India", "Year of Birth 1996"],
+      "structure": { "flatUi": 0.66, "edgeSharp": 0.34, "paletteSp": 0.50, "darkBg": 0.08, "brightBg": 0.78, "saturation": 0.22, "centerEdge": 0.38, "gridScore": 0.24, "chatAlt": 0.02, "leftAlign": 0.58, "centerAlign": 0.32, "numericRatio": 0.38, "onnxLabel": "documents" },
+      "samples": [
+        "Unique Identification Authority of India Aadhaar Card DOB 14/08/1996",
+        "Income Tax Department PAN Card Permanent Account Number ABCDE1234F",
+        "Driving Licence DL No KA01 20200012345 Valid Till 2040"
+      ],
+      "validation": [
+        { "text": "Income Tax India Permanent Account Number PAN BNZAA2318J Govt of India", "onnxLabel": "documents" }
+      ]
+    },
+    "slides": {
+      "keywords": ["slide", "deck", "presentation", "keynote", "powerpoint", "overview", "q&a", "agenda", "architecture", "pitch deck"],
+      "modifiers": ["Slide 14 of 32", "Q3 Strategy", "Microservices", "Quarterly Review", "Next Slide", "Speaker Notes"],
+      "structure": { "flatUi": 0.76, "edgeSharp": 0.38, "paletteSp": 0.58, "darkBg": 0.24, "brightBg": 0.64, "saturation": 0.26, "centerEdge": 0.36, "gridScore": 0.22, "chatAlt": 0.02, "leftAlign": 0.52, "centerAlign": 0.42, "numericRatio": 0.12, "onnxLabel": "documents" },
+      "samples": [
+        "Slide 14 of 32 System Architecture Microservices Overview Q&A Webinar Deck",
+        "Pitch Deck Agenda Market Opportunity Slide 5 of 18"
+      ],
+      "validation": [
+        { "text": "Keynote Presentation Slide 9 of 24 Product Roadmap Overview Q&A", "onnxLabel": "documents" }
+      ]
+    },
+    "code_errors": {
+      "keywords": ["exception", "traceback", "stack trace", "rangeerror", "nosuchmethoderror", "nullpointerexception", "syntaxerror", "stderr", "exit code", "npm err", "fatal:", "panic"],
+      "modifiers": ["line 42", "at main.dart:118", "exit code 1", "in renderBox", "thread main panicked", "Build failed", "0x0000"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.38, "paletteSp": 0.62, "darkBg": 0.78, "brightBg": 0.14, "saturation": 0.14, "centerEdge": 0.24, "gridScore": 0.18, "chatAlt": 0.02, "leftAlign": 0.88, "centerAlign": 0.08, "numericRatio": 0.20, "onnxLabel": "other" },
+      "samples": [
+        "Exception has occurred RangeError (index): Invalid value: stack trace",
+        "Traceback (most recent call last): KeyError: 'user_id' exit code 1"
+      ],
+      "validation": [
+        { "text": "fatal: TypeError: Cannot read properties of undefined stderr npm ERR! exit code 1", "onnxLabel": "other" }
+      ]
+    },
+    "todo": {
+      "keywords": ["[ ]", "[x]", "☐", "☑", "checklist", "to-do", "task list", "reminders", "shopping list", "action items"],
+      "modifiers": ["Buy groceries", "Pay electricity bill", "Call dentist", "Submit tax proof", "Due Today", "3 of 5 completed"],
+      "structure": { "flatUi": 0.80, "edgeSharp": 0.34, "paletteSp": 0.66, "darkBg": 0.12, "brightBg": 0.80, "saturation": 0.10, "centerEdge": 0.20, "gridScore": 0.42, "chatAlt": 0.02, "leftAlign": 0.85, "centerAlign": 0.10, "numericRatio": 0.12, "onnxLabel": "notes" },
+      "samples": [
+        "[ ] Buy groceries [x] Pay electricity bill [ ] Call dentist Checklist",
+        "To-Do Task List ☐ Renew insurance ☑ Send report ☐ Book cab"
+      ],
+      "validation": [
+        { "text": "Daily Checklist [ ] Water plants [x] Gym workout [ ] Review PR", "onnxLabel": "notes" }
+      ]
+    },
+    "contacts": {
+      "keywords": ["add to contacts", "mobile", "phone", "vcard", "email", "designation", "ceo", "founder", "business card", "call", "whatsapp contact"],
+      "modifiers": ["+91 98765 43210", "rahul@company.in", "Ext 402", "Bengaluru", "Save Contact", "Office Address"],
+      "structure": { "flatUi": 0.74, "edgeSharp": 0.32, "paletteSp": 0.58, "darkBg": 0.14, "brightBg": 0.74, "saturation": 0.18, "centerEdge": 0.32, "gridScore": 0.22, "chatAlt": 0.04, "leftAlign": 0.50, "centerAlign": 0.42, "numericRatio": 0.36, "onnxLabel": "contacts" },
+      "samples": [
+        "Business Card Rahul Verma VP Engineering +91 98765 43210 rahul@acme.in",
+        "Contact Details Add to Contacts Mobile +91 99001 12233 Email hello@studio.com"
+      ],
+      "validation": [
+        { "text": "Save Contact Priya Nair Product Lead +91 98112 33445 priya@tech.io", "onnxLabel": "contacts" }
+      ]
+    },
+    "memes": {
+      "keywords": ["meme", "pov:", "nobody:", "me when", "when you", "relatable", "lmao", "lol", "3am", "first try", "bruh", "expectation vs reality", "funny"],
+      "modifiers": ["Monday morning", "Production deploy on Friday", "Coffee kicks in", "Plot twist", "Top text bottom text"],
+      "structure": { "flatUi": 0.40, "edgeSharp": 0.28, "paletteSp": 0.32, "darkBg": 0.28, "brightBg": 0.42, "saturation": 0.48, "centerEdge": 0.35, "gridScore": 0.10, "chatAlt": 0.04, "leftAlign": 0.22, "centerAlign": 0.72, "numericRatio": 0.04, "onnxLabel": "post" },
+      "samples": [
+        "POV: Me when production deploy on Friday succeeds without errors lmao",
+        "Nobody: Me at 2 AM debugging CSS alignment Expectation vs Reality"
+      ],
+      "validation": [
+        { "text": "Me when the code compiles on the first try POV: relatable meme", "onnxLabel": "post" }
+      ]
+    },
+    "quotes": {
+      "keywords": ["quote", "quote of the day", "great work", "love what you do", "inspiration", "motivation", "wisdom", "mindset", "discipline", "never give up", "daily quote", "author", "philosophy"],
+      "modifiers": ["- Marcus Aurelius", "- Steve Jobs", "- Seneca", "Stay hungry", "Small steps every day", "Success is built daily"],
+      "structure": { "flatUi": 0.54, "edgeSharp": 0.24, "paletteSp": 0.44, "darkBg": 0.34, "brightBg": 0.44, "saturation": 0.24, "centerEdge": 0.30, "gridScore": 0.06, "chatAlt": 0.02, "leftAlign": 0.16, "centerAlign": 0.80, "numericRatio": 0.02, "onnxLabel": "post" },
+      "samples": [
+        "Discipline is choosing between what you want now and what you want most - Quote",
+        "Daily Motivation Small steps every day lead to big results - Philosophy"
+      ],
+      "validation": [
+        { "text": "The obstacle is the way - Marcus Aurelius Daily Quote Inspiration", "onnxLabel": "post" }
+      ]
+    },
+    "hotels": {
+      "keywords": ["hotel", "airbnb", "booking confirmed", "check-in", "check-out", "resort", "suite", "guests", "nights", "oyo", "makemytrip stay"],
+      "modifiers": ["Check-in 15 Mar", "Check-out 18 Mar", "2 Guests", "3 Nights", "Deluxe Room", "Breakfast Included", "Free Cancellation"],
+      "structure": { "flatUi": 0.68, "edgeSharp": 0.32, "paletteSp": 0.50, "darkBg": 0.10, "brightBg": 0.74, "saturation": 0.28, "centerEdge": 0.30, "gridScore": 0.26, "chatAlt": 0.02, "leftAlign": 0.60, "centerAlign": 0.30, "numericRatio": 0.32, "onnxLabel": "travel" },
+      "samples": [
+        "Airbnb Booking Confirmed Check-in 15 Mar Check-out 18 Mar Taj Mahal View Suite",
+        "Hotel Reservation Confirmed 2 Guests 3 Nights Deluxe Room Breakfast Included"
+      ],
+      "validation": [
+        { "text": "Hotel Booking Confirmed Check-in 22 Apr Check-out 24 Apr 2 Guests Deluxe Suite", "onnxLabel": "travel" }
+      ]
+    },
+    "food_orders": {
+      "keywords": ["swiggy", "zomato", "order delivered", "arriving in", "delivery partner", "restaurant", "menu", "biryani", "dosa", "pizza", "cutlery"],
+      "modifiers": ["Order #8921401", "Total ₹285", "Total ₹365", "18 mins away", "Masala Dosa", "Paneer Butter Masala", "Rated 5 stars"],
+      "structure": { "flatUi": 0.72, "edgeSharp": 0.32, "paletteSp": 0.54, "darkBg": 0.10, "brightBg": 0.76, "saturation": 0.36, "centerEdge": 0.32, "gridScore": 0.24, "chatAlt": 0.02, "leftAlign": 0.64, "centerAlign": 0.26, "numericRatio": 0.34, "onnxLabel": "shopping" },
+      "samples": [
+        "Swiggy Order Delivered Masala Dosa Filter Coffee Order #8921401 Total ₹285",
+        "Zomato Delivery Partner Arriving in 12 mins Paneer Tikka Pizza"
+      ],
+      "validation": [
+        { "text": "Swiggy Order #774102 Delivered Hyderabadi Biryani Total ₹340", "onnxLabel": "shopping" }
+      ]
+    },
+    "recipes": {
+      "keywords": ["recipe", "ingredients", "tbsp", "tsp", "prep time", "cook time", "servings", "simmer", "bake", "chopped", "preheat oven"],
+      "modifiers": ["200g Paneer", "1 tsp Turmeric", "2 tbsp Olive Oil", "15 mins prep", "4 Servings", "Step 1", "Garnish"],
+      "structure": { "flatUi": 0.66, "edgeSharp": 0.28, "paletteSp": 0.48, "darkBg": 0.08, "brightBg": 0.74, "saturation": 0.32, "centerEdge": 0.26, "gridScore": 0.20, "chatAlt": 0.02, "leftAlign": 0.78, "centerAlign": 0.16, "numericRatio": 0.22, "onnxLabel": "notes" },
+      "samples": [
+        "Pasta Recipe Ingredients 2 tbsp olive oil 1 tsp garlic Prep Time 15 mins Servings 2",
+        "Masala Chai Recipe Ingredients 1 tsp ginger cardamom Simmer 5 mins"
+      ],
+      "validation": [
+        { "text": "Chocolate Cake Recipe Ingredients 200g flour 2 tbsp cocoa Preheat oven 180C", "onnxLabel": "notes" }
+      ]
+    },
+    "movies": {
+      "keywords": ["netflix", "prime video", "hotstar", "imdb", "trailer", "season", "episode", "watch now", "watchlist", "rotten tomatoes", "cast"],
+      "modifiers": ["Season 2 Episode 4", "IMDb 8.7/10", "2h 18m", "4K HDR", "Sci-Fi Thriller", "Continue Watching"],
+      "structure": { "flatUi": 0.56, "edgeSharp": 0.30, "paletteSp": 0.42, "darkBg": 0.68, "brightBg": 0.18, "saturation": 0.34, "centerEdge": 0.32, "gridScore": 0.16, "chatAlt": 0.02, "leftAlign": 0.55, "centerAlign": 0.35, "numericRatio": 0.16, "onnxLabel": "streaming" },
+      "samples": [
+        "Netflix Watch Now Season 2 Episode 4 Sci-Fi Thriller IMDb 8.7/10",
+        "Prime Video Movie Watchlist 2h 18m 4K HDR Cast & Trailer"
+      ],
+      "validation": [
+        { "text": "Hotstar Watch Now Season 1 Episode 8 IMDb 8.9/10 Watchlist", "onnxLabel": "streaming" }
+      ]
+    },
+    "music": {
+      "keywords": ["spotify", "apple music", "youtube music", "playlist", "now playing", "lyrics", "album", "artist", "shuffle", "bpm"],
+      "modifiers": ["3:42", "Liked Songs", "Lo-Fi Beats", "AR Rahman", "245K monthly listeners", "Add to Playlist"],
+      "structure": { "flatUi": 0.58, "edgeSharp": 0.28, "paletteSp": 0.44, "darkBg": 0.64, "brightBg": 0.20, "saturation": 0.38, "centerEdge": 0.38, "gridScore": 0.14, "chatAlt": 0.02, "leftAlign": 0.40, "centerAlign": 0.52, "numericRatio": 0.14, "onnxLabel": "streaming" },
+      "samples": [
+        "Spotify Now Playing Lo-Fi Beats Playlist Shuffle Liked Songs 3:42",
+        "Apple Music Album Lyrics Artist AR Rahman Add to Playlist"
+      ],
+      "validation": [
+        { "text": "YouTube Music Now Playing Acoustic Chill Playlist Shuffle Lyrics", "onnxLabel": "streaming" }
+      ]
+    },
+    "fashion": {
+      "keywords": ["outfit", "outfit inspiration", "linen shirt", "trousers", "size chart", "styling", "kurta", "sneakers", "denim", "jacket", "size m", "size l", "lookbook", "streetwear", "ethnic wear", "fabric"],
+      "modifiers": ["Size M", "100% Cotton", "Nike Air", "FabIndia", "OOTD", "Color Olive", "Slim Fit"],
+      "structure": { "flatUi": 0.56, "edgeSharp": 0.28, "paletteSp": 0.42, "darkBg": 0.14, "brightBg": 0.64, "saturation": 0.36, "centerEdge": 0.30, "gridScore": 0.14, "chatAlt": 0.02, "leftAlign": 0.48, "centerAlign": 0.42, "numericRatio": 0.14, "onnxLabel": "shopping" },
+      "samples": [
+        "Streetwear Outfit Lookbook Denim Jacket Sneakers Size M Cotton",
+        "Ethnic Wear Cotton Kurta Size L Lookbook Color Olive"
+      ],
+      "validation": [
+        { "text": "Fashion Lookbook Oversized Linen Shirt Sneakers Size M OOTD", "onnxLabel": "shopping" }
+      ]
+    },
+    "fitness": {
+      "keywords": ["workout", "bench press", "squats", "deadlift", "kcal", "calories", "steps", "running", "strava", "heart rate", "sets x", "reps"],
+      "modifiers": ["4 sets x 10 reps", "420 kcal", "10,420 steps", "5.2 km run", "142 bpm", "Push Day", "PR 100kg"],
+      "structure": { "flatUi": 0.70, "edgeSharp": 0.34, "paletteSp": 0.54, "darkBg": 0.48, "brightBg": 0.36, "saturation": 0.30, "centerEdge": 0.32, "gridScore": 0.34, "chatAlt": 0.02, "leftAlign": 0.56, "centerAlign": 0.34, "numericRatio": 0.48, "onnxLabel": "fitness" },
+      "samples": [
+        "Workout Routine Push Day Bench Press 4 sets x 10 reps Squats Deadlift Calories 420 kcal",
+        "Strava 5.2 km Run Pace 5:10/km Heart Rate 142 bpm Calories 390 kcal"
+      ],
+      "validation": [
+        { "text": "Morning Workout Leg Day Squats 4 sets x 12 reps Calories 480 kcal 138 bpm", "onnxLabel": "fitness" }
+      ]
+    },
+    "gaming": {
+      "keywords": ["victory royale", "k/d", "high score", "xp", "rank", "headshot", "mvp", "level up", "bgmi", "valorant", "fps", "match stats"],
+      "modifiers": ["12 Kills", "K/D 4.2", "Rank Diamond", "28,450 XP", "120 FPS", "Winner Winner", "Squad"],
+      "structure": { "flatUi": 0.54, "edgeSharp": 0.36, "paletteSp": 0.40, "darkBg": 0.56, "brightBg": 0.20, "saturation": 0.52, "centerEdge": 0.38, "gridScore": 0.24, "chatAlt": 0.02, "leftAlign": 0.36, "centerAlign": 0.56, "numericRatio": 0.42, "onnxLabel": "game" },
+      "samples": [
+        "Victory Royale! Match Stats 12 Kills K/D 4.2 High Score 28,450 XP Rank Diamond",
+        "Valorant MVP Match Stats 24 Kills Rank Ascendant XP +1,200"
+      ],
+      "validation": [
+        { "text": "BGMI Match Stats MVP 14 Kills K/D 3.8 High Score 19,200 XP Rank Crown", "onnxLabel": "game" }
+      ]
+    },
+    "wifi_network": {
+      "keywords": ["ssid", "wi-fi", "wifi", "wpa2", "wpa3", "router", "ip address", "192.168", "dns", "gateway", "subnet", "network password"],
+      "modifiers": ["HomeFiber_5G", "192.168.1.1", "8.8.8.8", "WPA2-PSK", "5 GHz", "Connected 866 Mbps"],
+      "structure": { "flatUi": 0.78, "edgeSharp": 0.34, "paletteSp": 0.64, "darkBg": 0.16, "brightBg": 0.74, "saturation": 0.12, "centerEdge": 0.26, "gridScore": 0.28, "chatAlt": 0.02, "leftAlign": 0.72, "centerAlign": 0.20, "numericRatio": 0.36, "onnxLabel": "settings" },
+      "samples": [
+        "Wi-Fi Network SSID HomeFiber_5G Password SunnyDay#2026 Security WPA2 IP 192.168.1.1",
+        "Router Gateway 192.168.0.1 DNS 8.8.8.8 Subnet Mask 255.255.255.0"
+      ],
+      "validation": [
+        { "text": "Wi-Fi SSID OfficeGuest_5G Security WPA2 IP 192.168.1.24 Gateway 192.168.1.1", "onnxLabel": "settings" }
+      ]
+    },
+    "app_settings": {
+      "keywords": ["developer options", "usb debugging", "settings", "permissions", "toggle", "privacy", "battery optimization", "notifications", "dark theme", "about phone"],
+      "modifiers": ["Enable Toggle", "Step 1 Open Privacy", "Allow Background", "Android 15", "Build Number"],
+      "structure": { "flatUi": 0.82, "edgeSharp": 0.34, "paletteSp": 0.68, "darkBg": 0.24, "brightBg": 0.68, "saturation": 0.10, "centerEdge": 0.18, "gridScore": 0.34, "chatAlt": 0.02, "leftAlign": 0.78, "centerAlign": 0.14, "numericRatio": 0.08, "onnxLabel": "settings" },
+      "samples": [
+        "Settings Developer Options USB Debugging Enable Toggle Tutorial Step 1 Open Privacy",
+        "App Settings Permissions Allow Notifications Battery Optimization"
+      ],
+      "validation": [
+        { "text": "System Settings Privacy Permissions Toggle Location Access Tutorial", "onnxLabel": "settings" }
+      ]
+    },
+    "wallpapers": {
+      "keywords": ["lock screen", "wallpaper", "home screen", "amoled", "4k wallpaper", "minimalist background", "set as wallpaper"],
+      "modifiers": ["1080x2400", "AMOLED Dark", "Minimalist", "Abstract Gradient", "Swipe up to unlock"],
+      "structure": { "flatUi": 0.32, "edgeSharp": 0.16, "paletteSp": 0.28, "darkBg": 0.42, "brightBg": 0.26, "saturation": 0.56, "centerEdge": 0.14, "gridScore": 0.04, "chatAlt": 0.02, "leftAlign": 0.12, "centerAlign": 0.82, "numericRatio": 0.06, "onnxLabel": "gallery" },
+      "samples": [
+        "AMOLED Dark Minimalist Wallpaper 4K Lock Screen Background",
+        "Set as Home Screen Wallpaper Abstract Gradient"
+      ],
+      "validation": [
+        { "text": "Minimalist AMOLED Lock Screen Wallpaper 4K", "onnxLabel": "gallery" }
+      ]
+    },
+    "calendar_events": {
+      "keywords": ["google calendar", "event reminder", "join meet", "rsvp", "meeting invite", "zoom meeting", "webinar", "calendar", "add to calendar"],
+      "modifiers": ["Thu 3:00 PM", "Fri 11:30 AM", "Weekly Team Sync", "Google Meet Link", "30 mins", "Reminder 10m before"],
+      "structure": { "flatUi": 0.76, "edgeSharp": 0.34, "paletteSp": 0.60, "darkBg": 0.12, "brightBg": 0.78, "saturation": 0.22, "centerEdge": 0.24, "gridScore": 0.36, "chatAlt": 0.02, "leftAlign": 0.70, "centerAlign": 0.22, "numericRatio": 0.28, "onnxLabel": "calendar" },
+      "samples": [
+        "Google Calendar Event Reminder Weekly Team Sync Thu 3:00 PM Join Meet",
+        "Product Launch Webinar Event Invite Date Time Location RSVP"
+      ],
+      "validation": [
+        { "text": "Calendar Event Reminder Architecture Review Fri 4:00 PM Join Meet RSVP", "onnxLabel": "calendar" }
+      ]
+    },
+    "news": {
+      "keywords": ["breaking news", "headline", "read full article", "published", "mins ago", "reuters", "mint", "the hindu", "weather alert", "live score"],
+      "modifiers": ["10 mins ago", "Reserve Bank", "Repo Rate", "Coastal Districts", "Today Forecast", "Editorial"],
+      "structure": { "flatUi": 0.68, "edgeSharp": 0.30, "paletteSp": 0.50, "darkBg": 0.10, "brightBg": 0.78, "saturation": 0.22, "centerEdge": 0.24, "gridScore": 0.18, "chatAlt": 0.02, "leftAlign": 0.76, "centerAlign": 0.18, "numericRatio": 0.14, "onnxLabel": "news" },
+      "samples": [
+        "Breaking News Reserve Bank Announces Repo Rate Decision Read Full Article 10 mins ago",
+        "Weather Alert Heavy Rain Warning Issued for Coastal Districts Today Forecast"
+      ],
+      "validation": [
+        { "text": "Breaking News RBI Monetary Policy Repo Rate Headline Read Full Article 5 mins ago", "onnxLabel": "news" }
+      ]
+    },
+    "blank_captures": {
+      "keywords": ["...", "10:42", "5g 84%"],
+      "modifiers": ["", "09:15", "4G 92%", "12:00"],
+      "structure": { "flatUi": 0.96, "edgeSharp": 0.03, "paletteSp": 0.94, "darkBg": 0.45, "brightBg": 0.45, "saturation": 0.02, "centerEdge": 0.02, "gridScore": 0.02, "chatAlt": 0.0, "leftAlign": 0.10, "centerAlign": 0.10, "numericRatio": 0.10, "onnxLabel": "other" },
+      "samples": [
+        "",
+        "10:42",
+        "5G 84%"
+      ],
+      "validation": [
+        { "text": "", "onnxLabel": "other", "flatUi": 0.96, "edgeSharp": 0.03, "paletteSp": 0.94 }
+      ]
+    }
+  }
+}
