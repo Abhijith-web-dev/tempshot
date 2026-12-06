@@ -4,7 +4,9 @@ export const SITE_INFO = {
   domain: 'tempshot-io.netlify.app',
   supportEmail: 'support@tempshot-io.netlify.app',
   effectiveDate: 'December 6, 2026',
+  latestVersion: '1.0.5+6',
   releaseFolderUrl: 'https://github.com/Abhijith-web-dev/tempshot-apk-updater/tree/main',
+  versionJsonUrl: 'https://raw.githubusercontent.com/Abhijith-web-dev/tempshot-apk-updater/main/version.json',
 };
 
 export const DEVELOPER_INFO = {

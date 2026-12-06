@@ -57,6 +57,8 @@ export default function App() {
     return getCookie('tempshot_theme') || localStorage.getItem('tempshot-theme') || 'light';
   });
   const [activePillarId, setActivePillarId] = useState(PILLAR_GROUPS[0].id);
+  const [releases, setReleases] = useState(APK_RELEASES);
+  const [liveVersion, setLiveVersion] = useState(SITE_INFO.latestVersion);
   const [selectedAbi, setSelectedAbi] = useState(APK_RELEASES[0]);
   const [navbarApk, setNavbarApk] = useState(APK_RELEASES[0]);
   const [openFaq, setOpenFaq] = useState(0);
@@ -80,6 +82,29 @@ export default function App() {
     detectDeviceApk(APK_RELEASES).then((apk) => {
       if (active && apk) setNavbarApk(apk);
     });
+    fetch(SITE_INFO.versionJsonUrl, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((manifest) => {
+        if (!active || !manifest?.downloadUrls) return;
+        if (manifest.version && manifest.buildNumber) {
+          setLiveVersion(`${manifest.version}+${manifest.buildNumber}`);
+        }
+        const next = APK_RELEASES.map((rel) => {
+          const url = manifest.downloadUrls[rel.arch] || rel.url;
+          const bytes = manifest.fileSizes?.[rel.arch];
+          const size =
+            typeof bytes === 'number' && bytes > 0
+              ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+              : rel.size;
+          return { ...rel, url, size };
+        });
+        setReleases(next);
+        setSelectedAbi((prev) => next.find((r) => r.id === prev.id) || next[0]);
+        detectDeviceApk(next).then((apk) => {
+          if (active && apk) setNavbarApk(apk);
+        });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -687,13 +712,23 @@ export default function App() {
                   Choose your device architecture to install the offline release APK.
                 </p>
               </div>
-              <span className="font-mono-tech self-start rounded-full bg-[#0B2C30] px-3.5 py-1.5 text-xs font-semibold text-[#C7C3F4]">
-                Android 8.0+
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono-tech self-start rounded-full bg-[#0B2C30] px-3.5 py-1.5 text-xs font-semibold text-[#C7C3F4]">
+                  v{liveVersion} • Android 8.0+
+                </span>
+                <a
+                  href={SITE_INFO.releaseFolderUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono-tech inline-flex items-center gap-1 rounded-full border border-[#173D42] px-3.5 py-1.5 text-xs font-semibold text-[#F4F2EC] transition hover:border-[#C7C3F4]/60"
+                >
+                  GitHub APKs <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
             </div>
 
             <div className="mt-6 grid gap-3 md:grid-cols-3">
-              {APK_RELEASES.map((rel) => {
+              {releases.map((rel) => {
                 const active = rel.id === selectedAbi.id;
                 return (
                   <button
