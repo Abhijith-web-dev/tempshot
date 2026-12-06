@@ -5,6 +5,7 @@ import { useGSAP } from '@gsap/react';
 import {
   Download,
   ArrowUpRight,
+  ExternalLink,
   Smartphone,
   Sun,
   Moon,
