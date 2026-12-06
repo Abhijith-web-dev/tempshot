@@ -29,14 +29,17 @@ class SystemUpdateCard extends ConsumerWidget {
     }
 
     final isDownloading = update.status == AppUpdateStatus.downloading;
+    final isSyncing = update.status == AppUpdateStatus.syncing;
     final isChecking = update.status == AppUpdateStatus.checking;
     final pctInt = (update.downloadProgress * 100).round().clamp(0, 100);
 
     final badgeLabel = switch (update.status) {
       AppUpdateStatus.available => 'v${release?.version ?? ''} READY',
+      AppUpdateStatus.syncing => 'SYNCING',
       AppUpdateStatus.downloading => '$pctInt% DOWNLOAD',
       AppUpdateStatus.readyToInstall => 'INSTALL READY',
       AppUpdateStatus.needsPermission => 'ALLOW INSTALL',
+      AppUpdateStatus.signatureConflict => 'KEY MISMATCH',
       AppUpdateStatus.checking => 'CHECKING',
       AppUpdateStatus.upToDate => 'UP TO DATE',
       AppUpdateStatus.error => 'OFFLINE',
@@ -45,9 +48,11 @@ class SystemUpdateCard extends ConsumerWidget {
 
     final titleText = switch (update.status) {
       AppUpdateStatus.available => 'Update Available • v${release?.version ?? ''}',
+      AppUpdateStatus.syncing => 'Syncing Screenshot Vault...',
       AppUpdateStatus.downloading => 'Downloading Update',
       AppUpdateStatus.readyToInstall => 'Update Ready to Install',
       AppUpdateStatus.needsPermission => 'Allow App Installs',
+      AppUpdateStatus.signatureConflict => 'Signing Key Changed',
       AppUpdateStatus.checking => 'Checking GitHub Releases...',
       AppUpdateStatus.upToDate => 'tempshot is Up to Date',
       AppUpdateStatus.error => 'System Update Check Failed',
@@ -58,11 +63,15 @@ class SystemUpdateCard extends ConsumerWidget {
       AppUpdateStatus.available => release != null && release.notes.isNotEmpty
           ? release.notes
           : 'New release ready from GitHub (${update.installed.supportedAbis.first})',
+      AppUpdateStatus.syncing =>
+        'Saving latest captures & SQLite index before upgrading...',
       AppUpdateStatus.downloading => update.totalBytes > 0
           ? '${_fmtMb(update.receivedBytes)} / ${_fmtMb(update.totalBytes)} MB'
           : '${_fmtMb(update.receivedBytes)} MB downloaded',
       AppUpdateStatus.needsPermission =>
         'Enable "Install unknown apps" for tempshot, then tap Install.',
+      AppUpdateStatus.signatureConflict =>
+        'Saved APK to Downloads? Tap below to export APK & uninstall old build.',
       AppUpdateStatus.readyToInstall =>
         'Tap Install to finish updating to v${release?.version ?? ''}.',
       AppUpdateStatus.upToDate =>
@@ -166,7 +175,19 @@ class SystemUpdateCard extends ConsumerWidget {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    if (update.status == AppUpdateStatus.available)
+                    if (update.status == AppUpdateStatus.signatureConflict)
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.lavender,
+                            foregroundColor: AppTheme.deepTeal,
+                          ),
+                          onPressed: controller.saveApkAndUninstallOld,
+                          icon: const Icon(LucideIcons.folderDown, size: 17),
+                          label: const Text('Save APK & Uninstall Old'),
+                        ),
+                      )
+                    else if (update.status == AppUpdateStatus.available)
                       Expanded(
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
@@ -198,10 +219,10 @@ class SystemUpdateCard extends ConsumerWidget {
                             backgroundColor: AppTheme.lavender,
                             foregroundColor: AppTheme.deepTeal,
                           ),
-                          onPressed: isChecking || isDownloading
+                          onPressed: isChecking || isDownloading || isSyncing
                               ? null
                               : () => controller.checkForUpdates(),
-                          icon: isChecking
+                          icon: isChecking || isSyncing
                               ? const SizedBox(
                                   width: 15,
                                   height: 15,
@@ -214,9 +235,11 @@ class SystemUpdateCard extends ConsumerWidget {
                           label: Text(
                             isChecking
                                 ? 'Checking GitHub...'
-                                : (isDownloading
-                                    ? 'Downloading...'
-                                    : 'Check for Updates'),
+                                : (isSyncing
+                                    ? 'Syncing Vault...'
+                                    : (isDownloading
+                                        ? 'Downloading...'
+                                        : 'Check for Updates')),
                           ),
                         ),
                       ),
@@ -281,10 +304,13 @@ class _SystemUpdateDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final release = update.release;
     final hasUpdate = update.status == AppUpdateStatus.available ||
+        update.status == AppUpdateStatus.syncing ||
         update.status == AppUpdateStatus.downloading ||
         update.status == AppUpdateStatus.readyToInstall ||
-        update.status == AppUpdateStatus.needsPermission;
+        update.status == AppUpdateStatus.needsPermission ||
+        update.status == AppUpdateStatus.signatureConflict;
     final isDownloading = update.status == AppUpdateStatus.downloading;
+    final isSyncing = update.status == AppUpdateStatus.syncing;
     final pctInt = (update.downloadProgress * 100).round().clamp(0, 100);
 
     return Dialog(
@@ -390,22 +416,33 @@ class _SystemUpdateDialog extends ConsumerWidget {
                             backgroundColor: AppTheme.lavender,
                             foregroundColor: AppTheme.deepTeal,
                           ),
-                          onPressed: isDownloading
+                          onPressed: isDownloading || isSyncing
                               ? null
-                              : (update.status == AppUpdateStatus.readyToInstall ||
-                                      update.status ==
-                                          AppUpdateStatus.needsPermission
-                                  ? controller.retryInstall
-                                  : controller.downloadAndInstall),
+                              : (update.status ==
+                                      AppUpdateStatus.signatureConflict
+                                  ? controller.saveApkAndUninstallOld
+                                  : (update.status ==
+                                              AppUpdateStatus.readyToInstall ||
+                                          update.status ==
+                                              AppUpdateStatus.needsPermission
+                                      ? controller.retryInstall
+                                      : controller.downloadAndInstall)),
                           child: Text(
-                            isDownloading
-                                ? 'Downloading'
-                                : (update.status ==
-                                            AppUpdateStatus.readyToInstall ||
-                                        update.status ==
-                                            AppUpdateStatus.needsPermission
-                                    ? 'Install'
-                                    : 'Update Now'),
+                            isSyncing
+                                ? 'Syncing...'
+                                : isDownloading
+                                    ? 'Downloading'
+                                    : (update.status ==
+                                            AppUpdateStatus.signatureConflict
+                                        ? 'Save & Uninstall'
+                                        : (update.status ==
+                                                    AppUpdateStatus
+                                                        .readyToInstall ||
+                                                update.status ==
+                                                    AppUpdateStatus
+                                                        .needsPermission
+                                            ? 'Install'
+                                            : 'Update Now')),
                           ),
                         ),
                       ),

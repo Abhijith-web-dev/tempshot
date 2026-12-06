@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/services/app_update_service.dart';
+import '../../../core/services/notification_service.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
 
 enum AppUpdateStatus {
@@ -9,8 +12,10 @@ enum AppUpdateStatus {
   checking,
   upToDate,
   available,
+  syncing,
   downloading,
   needsPermission,
+  signatureConflict,
   readyToInstall,
   error,
 }
@@ -28,6 +33,8 @@ class AppUpdateState {
     this.receivedBytes = 0,
     this.totalBytes = 0,
     this.downloadedApkPath,
+    this.savedDownloadsPath,
+    this.hasSignatureConflict = false,
     this.errorMessage,
     this.lastCheckedAt,
     this.autoCheckEnabled = true,
@@ -43,6 +50,8 @@ class AppUpdateState {
   final int receivedBytes;
   final int totalBytes;
   final String? downloadedApkPath;
+  final String? savedDownloadsPath;
+  final bool hasSignatureConflict;
   final String? errorMessage;
   final DateTime? lastCheckedAt;
   final bool autoCheckEnabled;
@@ -53,8 +62,10 @@ class AppUpdateState {
   bool get showHomeBanner =>
       !bannerDismissed &&
       (status == AppUpdateStatus.available ||
+          status == AppUpdateStatus.syncing ||
           status == AppUpdateStatus.downloading ||
           status == AppUpdateStatus.needsPermission ||
+          status == AppUpdateStatus.signatureConflict ||
           status == AppUpdateStatus.readyToInstall);
 
   AppUpdateState copyWith({
@@ -65,6 +76,8 @@ class AppUpdateState {
     int? receivedBytes,
     int? totalBytes,
     String? downloadedApkPath,
+    String? savedDownloadsPath,
+    bool? hasSignatureConflict,
     String? errorMessage,
     DateTime? lastCheckedAt,
     bool? autoCheckEnabled,
@@ -81,6 +94,8 @@ class AppUpdateState {
       receivedBytes: receivedBytes ?? this.receivedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       downloadedApkPath: downloadedApkPath ?? this.downloadedApkPath,
+      savedDownloadsPath: savedDownloadsPath ?? this.savedDownloadsPath,
+      hasSignatureConflict: hasSignatureConflict ?? this.hasSignatureConflict,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
       autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
@@ -100,31 +115,53 @@ final appUpdateProvider =
   return AppUpdateController(
     ref.watch(appUpdateServiceProvider),
     ref.watch(appDatabaseProvider),
+    () => ref.read(galleryServiceProvider).scanScreenshotsAlbum(),
   );
 });
 
 class AppUpdateController extends StateNotifier<AppUpdateState> {
-  AppUpdateController(this._service, this._db)
+  AppUpdateController(this._service, this._db, [this._syncGallery])
       : super(const AppUpdateState()) {
     _hydrate();
   }
 
+  static const Duration periodicCheckInterval = Duration(minutes: 25);
+
   final AppUpdateService _service;
   final AppDatabase _db;
+  final Future<Object?> Function()? _syncGallery;
   static const _autoCheckPrefKey = 'auto_check_updates';
   static const _notifyUpToDatePrefKey = 'notify_up_to_date';
   DateTime? _lastAutoCheckAt;
+  Timer? _foregroundTimer;
 
   Future<void> _hydrate() async {
     final installed = await _service.readInstalledInfo();
     final pref = await _db.getPreference(_autoCheckPrefKey);
     final upToDatePref = await _db.getPreference(_notifyUpToDatePrefKey);
+    await NotificationService.instance
+        .clearNotifiedUpdateIfInstalled(_db, installed.buildNumber);
     if (!mounted) return;
     state = state.copyWith(
       installed: installed,
       autoCheckEnabled: pref != 'false',
       notifyUpToDate: upToDatePref == 'true',
     );
+  }
+
+  /// Starts a 25-minute foreground check loop while the app stays open.
+  void startForegroundPeriodicChecks() {
+    if (_foregroundTimer != null) return;
+    _foregroundTimer = Timer.periodic(periodicCheckInterval, (_) {
+      runAutoCheckIfEnabled(force: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _foregroundTimer?.cancel();
+    _foregroundTimer = null;
+    super.dispose();
   }
 
   /// Checks GitHub on app open/resume (debounced by 15s) and shows the
@@ -134,6 +171,9 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     if (!force &&
         _lastAutoCheckAt != null &&
         now.difference(_lastAutoCheckAt!).inSeconds < 15) {
+      if (state.status == AppUpdateStatus.available && !state.showPopupModal) {
+        state = state.copyWith(showPopupModal: true);
+      }
       return;
     }
     _lastAutoCheckAt = now;
@@ -143,6 +183,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     state = state.copyWith(
       autoCheckEnabled: enabled,
       notifyUpToDate: false,
+      bannerDismissed: false,
     );
     if (!enabled) return;
     await checkForUpdates(silent: true, triggerModal: true);
@@ -167,6 +208,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     bool triggerModal = false,
   }) async {
     if (state.status == AppUpdateStatus.checking ||
+        state.status == AppUpdateStatus.syncing ||
         state.status == AppUpdateStatus.downloading) {
       return;
     }
@@ -175,13 +217,36 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       clearError: true,
     );
     try {
-      final result = await _service.checkForUpdate();
+      final result = await _service.checkForUpdate(forceRefresh: true);
       if (!mounted) return;
+
+      final remoteSig = result.latest?.signingSha256;
+      final localSig = result.installed.signingSha256;
+      final sigConflict = result.updateAvailable &&
+          remoteSig != null &&
+          localSig != null &&
+          remoteSig != localSig;
+
+      await NotificationService.instance.clearNotifiedUpdateIfInstalled(
+        _db,
+        result.installed.buildNumber,
+      );
+
       final shouldPopup = triggerModal && result.updateAvailable;
+      if (result.updateAvailable && result.latest != null && !silent) {
+        await NotificationService.instance.showAppUpdateNotification(
+          _db,
+          result.latest!,
+          force: true,
+        );
+      }
+
+      if (!mounted) return;
       state = state.copyWith(
         installed: result.installed,
         release: result.latest,
         lastCheckedAt: DateTime.now(),
+        hasSignatureConflict: sigConflict,
         status: result.updateAvailable
             ? AppUpdateStatus.available
             : AppUpdateStatus.upToDate,
@@ -201,10 +266,30 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     }
   }
 
+  /// Runs pre-update App Sync (delta gallery scan + SQLite WAL checkpoint),
+  /// then streams & verifies the APK and invokes Android `PackageInstaller`.
   Future<void> downloadAndInstall() async {
     final release = state.release;
     if (release == null) return;
-    if (state.status == AppUpdateStatus.downloading) return;
+    if (state.status == AppUpdateStatus.downloading ||
+        state.status == AppUpdateStatus.syncing) {
+      return;
+    }
+
+    // 1. Pre-update App Sync so no recent screenshots or Queue changes are lost.
+    state = state.copyWith(
+      status: AppUpdateStatus.syncing,
+      clearError: true,
+    );
+    try {
+      if (_syncGallery != null) {
+        await _syncGallery().timeout(const Duration(seconds: 6));
+      }
+      await _db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (_) {
+      // Never block update download if gallery permission isn't granted yet.
+    }
+    if (!mounted) return;
 
     state = state.copyWith(
       status: AppUpdateStatus.downloading,
@@ -230,9 +315,11 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       state = state.copyWith(
         downloadedApkPath: result.filePath,
         downloadProgress: 1.0,
-        status: result.installStatus == 'needs_permission'
-            ? AppUpdateStatus.needsPermission
-            : AppUpdateStatus.readyToInstall,
+        status: _mapInstallStatus(result.installStatus),
+        hasSignatureConflict: result.installStatus == 'CONFLICT',
+        errorMessage: result.installStatus.startsWith('FAILURE:')
+            ? result.installStatus.substring('FAILURE:'.length)
+            : null,
       );
     } catch (e) {
       if (!mounted) return;
@@ -240,6 +327,20 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         status: AppUpdateStatus.error,
         errorMessage: 'Download failed: $e',
       );
+    }
+  }
+
+  AppUpdateStatus _mapInstallStatus(String installStatus) {
+    switch (installStatus) {
+      case 'NEEDS_PERMISSION':
+      case 'needs_permission':
+        return AppUpdateStatus.needsPermission;
+      case 'CONFLICT':
+        return AppUpdateStatus.signatureConflict;
+      case 'STORAGE':
+        return AppUpdateStatus.error;
+      default:
+        return AppUpdateStatus.readyToInstall;
     }
   }
 
@@ -252,10 +353,19 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     final status = await _service.installApkFile(path);
     if (!mounted) return;
     state = state.copyWith(
-      status: status == 'needs_permission'
-          ? AppUpdateStatus.needsPermission
-          : AppUpdateStatus.readyToInstall,
+      status: _mapInstallStatus(status),
+      hasSignatureConflict: status == 'CONFLICT',
     );
+  }
+
+  Future<void> saveApkAndUninstallOld() async {
+    final path = state.downloadedApkPath;
+    if (path == null) return;
+    final saved = await _service.saveApkToDownloads(path);
+    if (mounted) {
+      state = state.copyWith(savedDownloadsPath: saved);
+    }
+    await _service.uninstallCurrentApp();
   }
 
   void dismissBanner() {

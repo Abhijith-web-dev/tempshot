@@ -794,7 +794,8 @@ class _NoopUpdateService extends AppUpdateService {
       );
 
   @override
-  Future<UpdateCheckResult> checkForUpdate() async => UpdateCheckResult(
+  Future<UpdateCheckResult> checkForUpdate({bool forceRefresh = true}) async =>
+      UpdateCheckResult(
         installed: const InstalledAppInfo(
           version: '1.0.1',
           buildNumber: 2,

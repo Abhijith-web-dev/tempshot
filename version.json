@@ -1,12 +1,18 @@
-{
-  "version": "1.0.1",
-  "buildNumber": 2,
-  "tag": "v1.0.1",
-  "notes": "BRIK Bento UI redesign, live scan ETA meter, release R8 stability fix, and automatic GitHub in-app updater.",
-  "htmlUrl": "https://github.com/Abhijith-web-dev/tempshot/releases",
-  "apks": {
-    "arm64-v8a": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-arm64-v8a-release.apk",
-    "armeabi-v7a": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-armeabi-v7a-release.apk",
-    "x86_64": "https://raw.githubusercontent.com/Abhijith-web-dev/tempshot/main/release/tempshot-x86_64-release.apk"
-  }
+﻿{
+    "version":  "1.0.1",
+    "buildNumber":  2,
+    "releaseDate":  "2026-12-06",
+    "releaseNotes":  "Self-updater with 25-minute app sync, PackageInstaller session, signing check, 39-bucket Rust AI, and single-swipe fix.",
+    "isMandatory":  false,
+    "minSupportedVersion":  "1.0.0",
+    "downloadUrls":  {
+                         "arm64-v8a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk",
+                         "armeabi-v7a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk",
+                         "x86_64":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-x86_64-release.apk"
+                     },
+    "fileSizes":  {
+                      "arm64-v8a":  82238082,
+                      "armeabi-v7a":  67526806,
+                      "x86_64":  90229894
+                  }
 }

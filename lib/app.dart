@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import 'core/services/background_worker_service.dart';
+import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/motion_kit.dart';
 import 'features/categories/presentation/category_split_screen.dart';
@@ -50,13 +51,33 @@ class _MainShellState extends ConsumerState<_MainShell>
     TtlRulesScreen(key: ValueKey('tab_rules')),
   ];
 
+  bool _isUpdateDialogShowing = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    NotificationService.onNotificationTap = (payload) {
+      if (payload == NotificationService.payloadAppUpdate && mounted) {
+        ref.read(activeTabIndexProvider.notifier).state = 5;
+        ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled(force: true);
+      }
+    };
     Future.microtask(() {
       ref.read(scanControllerProvider.notifier).runInitialScanIfNeeded();
-      ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
+      final updateCtrl = ref.read(appUpdateProvider.notifier);
+      updateCtrl.runAutoCheckIfEnabled();
+      final isTestBinding = WidgetsBinding.instance.runtimeType
+          .toString()
+          .contains('Test');
+      if (!isTestBinding) {
+        updateCtrl.startForegroundPeriodicChecks();
+        NotificationService.instance.requestPermissions();
+      }
+      final pendingPayload = NotificationService.consumePendingLaunchPayload();
+      if (pendingPayload == NotificationService.payloadAppUpdate && mounted) {
+        ref.read(activeTabIndexProvider.notifier).state = 5;
+      }
     });
   }
 
@@ -81,11 +102,19 @@ class _MainShellState extends ConsumerState<_MainShell>
   @override
   Widget build(BuildContext context) {
     ref.listen<AppUpdateState>(appUpdateProvider, (prev, next) {
-      if (next.showPopupModal && !(prev?.showPopupModal ?? false) && mounted) {
+      if (next.showPopupModal &&
+          !(prev?.showPopupModal ?? false) &&
+          !_isUpdateDialogShowing &&
+          mounted) {
+        _isUpdateDialogShowing = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            showSystemUpdateModal(context, ref);
+          if (!mounted) {
+            _isUpdateDialogShowing = false;
+            return;
           }
+          showSystemUpdateModal(context, ref).whenComplete(() {
+            _isUpdateDialogShowing = false;
+          });
         });
       }
     });
