@@ -11,11 +11,14 @@ import 'features/categories/presentation/category_split_screen.dart';
 import 'features/dashboard/presentation/home_screen.dart';
 import 'features/dashboard/providers/screenshot_list_provider.dart';
 import 'features/search/presentation/ocr_search_screen.dart';
+import 'features/settings/presentation/app_update_screen.dart';
 import 'features/settings/presentation/ttl_rules_screen.dart';
 import 'features/settings/presentation/widgets/update_banner_card.dart';
 import 'features/settings/providers/app_update_provider.dart';
 import 'features/swipe_cleaner/presentation/tinder_swipe_screen.dart';
 import 'features/swipe_cleaner/presentation/trash_review_screen.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 class TempshotApp extends ConsumerWidget {
   const TempshotApp({super.key});
@@ -24,6 +27,7 @@ class TempshotApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       title: 'tempshot',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
@@ -60,8 +64,10 @@ class _MainShellState extends ConsumerState<_MainShell>
     WidgetsBinding.instance.addObserver(this);
     NotificationService.onNotificationTap = (payload) {
       if (payload == NotificationService.payloadAppUpdate && mounted) {
-        ref.read(activeTabIndexProvider.notifier).state = 5;
         ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled(force: true);
+        appNavigatorKey.currentState?.push(
+          MaterialPageRoute<void>(builder: (_) => const AppUpdateScreen()),
+        );
       }
     };
     Future.microtask(() async {
@@ -91,7 +97,9 @@ class _MainShellState extends ConsumerState<_MainShell>
       }
       final pendingPayload = NotificationService.consumePendingLaunchPayload();
       if (pendingPayload == NotificationService.payloadAppUpdate && mounted) {
-        ref.read(activeTabIndexProvider.notifier).state = 5;
+        appNavigatorKey.currentState?.push(
+          MaterialPageRoute<void>(builder: (_) => const AppUpdateScreen()),
+        );
       }
     });
   }

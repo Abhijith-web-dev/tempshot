@@ -11,14 +11,59 @@ import '../providers/app_update_provider.dart';
 /// Dedicated Self-Updater page showing installed build metadata, GitHub
 /// release folder (`Abhijith-web-dev/tempshot/tree/main/release`), live APK
 /// download progress, release notes, and 25-minute background sync controls.
-class AppUpdateScreen extends ConsumerWidget {
-  const AppUpdateScreen({super.key});
+class AppUpdateScreen extends ConsumerStatefulWidget {
+  const AppUpdateScreen({
+    super.key,
+    this.autoStartDownload = false,
+  });
+
+  final bool autoStartDownload;
 
   static const String releaseFolderUrl =
       'https://github.com/${AppUpdateService.githubOwner}/${AppUpdateService.githubRepo}/tree/main/release';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppUpdateScreen> createState() => _AppUpdateScreenState();
+}
+
+class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen>
+    with WidgetsBindingObserver {
+  bool _autoStarted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.autoStartDownload) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _autoStarted) return;
+        _autoStarted = true;
+        final state = ref.read(appUpdateProvider);
+        if (state.status == AppUpdateStatus.available) {
+          ref.read(appUpdateProvider.notifier).downloadAndInstall();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final updateState = ref.read(appUpdateProvider);
+      if (updateState.status == AppUpdateStatus.needsPermission) {
+        ref.read(appUpdateProvider.notifier).retryInstall();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final update = ref.watch(appUpdateProvider);
     final controller = ref.read(appUpdateProvider.notifier);
     final theme = Theme.of(context);
@@ -177,13 +222,26 @@ class AppUpdateScreen extends ConsumerWidget {
                           icon: const Icon(LucideIcons.download, size: 16),
                           label: const Text('Download & Install'),
                         ),
-                      if (update.status == AppUpdateStatus.readyToInstall ||
-                          update.status == AppUpdateStatus.needsPermission)
+                      if (update.status == AppUpdateStatus.readyToInstall)
                         FilledButton.icon(
                           onPressed: controller.retryInstall,
                           icon: const Icon(LucideIcons.packageCheck, size: 16),
                           label: const Text('Install Update'),
                         ),
+                      if (update.status == AppUpdateStatus.needsPermission) ...[
+                        FilledButton.icon(
+                          onPressed: () => ref
+                              .read(appUpdateServiceProvider)
+                              .openInstallPermissionSettings(),
+                          icon: const Icon(LucideIcons.shieldAlert, size: 16),
+                          label: const Text('Allow Unknown Apps'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: controller.retryInstall,
+                          icon: const Icon(LucideIcons.packageCheck, size: 16),
+                          label: const Text('Retry Install'),
+                        ),
+                      ],
                       if (update.status == AppUpdateStatus.signatureConflict)
                         FilledButton.icon(
                           onPressed: controller.saveApkAndUninstallOld,
@@ -215,11 +273,13 @@ class AppUpdateScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(LucideIcons.github),
                   title: const Text('GitHub Release Folder'),
-                  subtitle: const Text(releaseFolderUrl),
+                  subtitle: const Text(AppUpdateScreen.releaseFolderUrl),
                   trailing: const Icon(LucideIcons.copy, size: 18),
                   onTap: () async {
                     await Clipboard.setData(
-                      const ClipboardData(text: releaseFolderUrl),
+                      const ClipboardData(
+                        text: AppUpdateScreen.releaseFolderUrl,
+                      ),
                     );
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/bento_ui.dart';
 import '../../../../core/widgets/motion_kit.dart';
 import '../../providers/app_update_provider.dart';
+import '../app_update_screen.dart';
 
 /// Compact BRIK Bento System Update card shared by HomeScreen banner and Rules tab.
 class SystemUpdateCard extends ConsumerWidget {
@@ -404,7 +405,10 @@ class _SystemUpdateDialog extends ConsumerWidget {
                             color: AppTheme.warmBone.withValues(alpha: 0.28),
                           ),
                         ),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () {
+                          controller.dismissPopupModal();
+                          Navigator.of(context).pop();
+                        },
                         child: Text(hasUpdate ? 'Later' : 'Done'),
                       ),
                     ),
@@ -418,15 +422,28 @@ class _SystemUpdateDialog extends ConsumerWidget {
                           ),
                           onPressed: isDownloading || isSyncing
                               ? null
-                              : (update.status ==
-                                      AppUpdateStatus.signatureConflict
-                                  ? controller.saveApkAndUninstallOld
-                                  : (update.status ==
-                                              AppUpdateStatus.readyToInstall ||
-                                          update.status ==
-                                              AppUpdateStatus.needsPermission
-                                      ? controller.retryInstall
-                                      : controller.downloadAndInstall)),
+                              : () {
+                                  if (update.status ==
+                                      AppUpdateStatus.signatureConflict) {
+                                    controller.saveApkAndUninstallOld();
+                                  } else if (update.status ==
+                                          AppUpdateStatus.readyToInstall ||
+                                      update.status ==
+                                          AppUpdateStatus.needsPermission) {
+                                    controller.retryInstall();
+                                  } else {
+                                    controller.dismissPopupModal();
+                                    final nav = Navigator.of(context);
+                                    nav.pop();
+                                    nav.push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => const AppUpdateScreen(
+                                          autoStartDownload: true,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
                           child: Text(
                             isSyncing
                                 ? 'Syncing...'
