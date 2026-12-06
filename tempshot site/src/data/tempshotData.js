@@ -3,7 +3,8 @@ export const SITE_INFO = {
   url: 'https://tempshot-io.netlify.app',
   domain: 'tempshot-io.netlify.app',
   supportEmail: 'support@tempshot-io.netlify.app',
-  effectiveDate: 'December 5, 2026',
+  effectiveDate: 'December 6, 2026',
+  releaseFolderUrl: 'https://github.com/Abhijith-web-dev/tempshot/tree/main/release',
 };
 
 export const DEVELOPER_INFO = {
@@ -20,25 +21,25 @@ export const APK_RELEASES = [
     id: 'arm64',
     arch: 'arm64-v8a',
     badge: 'Recommended',
-    size: '78.29 MB',
+    size: '80.98 MB',
     description: 'Best for modern 64-bit Android smartphones with fast on-device AI.',
-    url: '/downloads/tempshot-arm64-v8a-release.apk',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk',
   },
   {
     id: 'armv7',
     arch: 'armeabi-v7a',
     badge: 'Compact 32-bit',
-    size: '64.35 MB',
+    size: '67.01 MB',
     description: 'Smallest build for older or entry-level 32-bit Android handsets.',
-    url: '/downloads/tempshot-armeabi-v7a-release.apk',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk',
   },
   {
     id: 'x86_64',
     arch: 'x86_64',
     badge: 'Tablets & Emulators',
-    size: '85.97 MB',
+    size: '88.67 MB',
     description: 'Built for Android emulators, Chromebooks, and x86_64 tablets.',
-    url: '/downloads/tempshot-x86_64-release.apk',
+    url: 'https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-x86_64-release.apk',
   },
 ];
 

@@ -69,8 +69,8 @@ class AppUpdateService {
 
   static const githubOwner = 'Abhijith-web-dev';
   static const githubRepo = 'tempshot';
-  static const fallbackVersion = '1.0.1';
-  static const fallbackBuildNumber = 2;
+  static const fallbackVersion = '1.0.2';
+  static const fallbackBuildNumber = 3;
 
   static const _channel = MethodChannel('com.tempshot.tempshot/app_update');
 
@@ -344,7 +344,7 @@ class AppUpdateService {
           .trim(),
       apkUrl: apkUrl,
       htmlUrl: (decoded['htmlUrl'] as String?) ??
-          'https://github.com/$githubOwner/$githubRepo/releases',
+          'https://github.com/$githubOwner/$githubRepo/tree/main/release',
       assetSizeBytes: expectedBytes,
       signingSha256: normalizeSha256(decoded['signingSha256'] as String?),
       isMandatory: decoded['isMandatory'] == true,
@@ -396,7 +396,7 @@ class AppUpdateService {
       notes: ((json['body'] as String?) ?? '').trim(),
       apkUrl: apkUrl,
       htmlUrl: (json['html_url'] as String?) ??
-          'https://github.com/$githubOwner/$githubRepo/releases',
+          'https://github.com/$githubOwner/$githubRepo/tree/main/release',
       assetSizeBytes: (picked['size'] as num?)?.toInt() ?? 0,
     );
   }

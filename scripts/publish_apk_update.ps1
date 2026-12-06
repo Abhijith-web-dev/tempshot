@@ -33,6 +33,7 @@ $manifest = [ordered]@{
   releaseNotes        = $ReleaseNotes
   isMandatory         = $false
   minSupportedVersion = "1.0.0"
+  htmlUrl             = "https://github.com/Abhijith-web-dev/tempshot/tree/main/release"
   downloadUrls        = [ordered]@{
     "arm64-v8a"   = "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk"
     "armeabi-v7a" = "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk"

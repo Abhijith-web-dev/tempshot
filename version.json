@@ -5,6 +5,7 @@
     "releaseNotes":  "TSAI v3 1M-sample keyword + image-structure model with 39-category predict validation.",
     "isMandatory":  false,
     "minSupportedVersion":  "1.0.0",
+    "htmlUrl":  "https://github.com/Abhijith-web-dev/tempshot/tree/main/release",
     "downloadUrls":  {
                          "arm64-v8a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-arm64-v8a-release.apk",
                          "armeabi-v7a":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-armeabi-v7a-release.apk",
