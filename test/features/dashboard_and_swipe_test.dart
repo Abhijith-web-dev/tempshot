@@ -17,6 +17,7 @@ import 'package:tempshot/features/dashboard/presentation/widgets/scan_progress_c
 import 'package:tempshot/features/dashboard/providers/screenshot_list_provider.dart';
 import 'package:tempshot/features/search/presentation/ocr_search_screen.dart';
 import 'package:tempshot/features/settings/presentation/app_update_screen.dart';
+import 'package:tempshot/features/settings/presentation/ttl_rules_screen.dart';
 import 'package:tempshot/features/settings/providers/app_update_provider.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/duplicate_cleaner_screen.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/swipe_digest_screen.dart';
@@ -862,6 +863,30 @@ void main() {
     expect(find.text('Latest Release • v1.0.2+3'), findsOneWidget);
     expect(find.text('Download & Install'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'TtlRulesScreen checks for updates and shows Update button when available',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          appUpdateServiceProvider.overrideWithValue(
+            _NoopUpdateService(updateAvailable: true),
+          ),
+        ],
+        child: const MaterialApp(home: TtlRulesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update'), findsOneWidget);
+    expect(find.text('Update v1.0.2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }
 

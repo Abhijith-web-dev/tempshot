@@ -11,6 +11,7 @@ import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/terms_consent_dialog.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
+import '../providers/app_update_provider.dart';
 import 'app_update_screen.dart';
 import 'widgets/update_banner_card.dart';
 
@@ -30,6 +31,11 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
   void initState() {
     super.initState();
     _loadPrefs();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled();
+      }
+    });
   }
 
   Future<void> _loadPrefs() async {
@@ -91,7 +97,28 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const LavenderPillBadge(label: 'AUTO TTL'),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final update = ref.watch(appUpdateProvider);
+                      if (update.status == AppUpdateStatus.available &&
+                          update.release != null) {
+                        return ActionChip(
+                          avatar: const Icon(LucideIcons.download, size: 14),
+                          label: Text('Update v${update.release!.version}'),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AppUpdateScreen(
+                                  autoStartDownload: true,
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      }
+                      return const LavenderPillBadge(label: 'AUTO TTL');
+                    },
+                  ),
                 ],
               ),
             ),
@@ -228,18 +255,71 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
                     },
                   ),
                   const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(LucideIcons.downloadCloud),
-                    title: const Text('App Updater & Release Notes'),
-                    subtitle: const Text(
-                      'View self-update status, progress, and GitHub release folder',
-                    ),
-                    trailing: const Icon(LucideIcons.chevronRight),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const AppUpdateScreen(),
-                        ),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final update = ref.watch(appUpdateProvider);
+                      final ctrl = ref.read(appUpdateProvider.notifier);
+                      final hasUpdate =
+                          update.status == AppUpdateStatus.available &&
+                              update.release != null;
+                      final isChecking =
+                          update.status == AppUpdateStatus.checking;
+                      final isDownloading =
+                          update.status == AppUpdateStatus.downloading ||
+                              update.status == AppUpdateStatus.syncing;
+
+                      final subtitle = switch (update.status) {
+                        AppUpdateStatus.available =>
+                          'New version v${update.release!.version}+${update.release!.buildNumber} available',
+                        AppUpdateStatus.checking =>
+                          'Checking GitHub for updates...',
+                        AppUpdateStatus.upToDate =>
+                          'Up to date • v${update.installed.version}+${update.installed.buildNumber}',
+                        AppUpdateStatus.downloading =>
+                          'Downloading ${(update.downloadProgress * 100).round()}%...',
+                        AppUpdateStatus.readyToInstall ||
+                        AppUpdateStatus.needsPermission =>
+                          'Update downloaded • Ready to install',
+                        AppUpdateStatus.signatureConflict =>
+                          'Signing key changed • Tap to migrate',
+                        AppUpdateStatus.error =>
+                          update.errorMessage ?? 'Unable to check updates',
+                        _ =>
+                          'Check for updates or open the Self-Updater page',
+                      };
+
+                      return ListTile(
+                        leading: const Icon(LucideIcons.downloadCloud),
+                        title: const Text('App Updater & Release Notes'),
+                        subtitle: Text(subtitle),
+                        trailing: hasUpdate
+                            ? FilledButton(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const AppUpdateScreen(
+                                        autoStartDownload: true,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Update'),
+                              )
+                            : OutlinedButton(
+                                onPressed: (isChecking || isDownloading)
+                                    ? null
+                                    : () => ctrl.checkForUpdates(),
+                                child: Text(
+                                  isChecking ? 'Checking...' : 'Check Update',
+                                ),
+                              ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AppUpdateScreen(),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
