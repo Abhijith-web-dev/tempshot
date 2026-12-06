@@ -69,8 +69,8 @@ class AppUpdateService {
 
   static const githubOwner = 'Abhijith-web-dev';
   static const githubRepo = 'tempshot-apk-updater';
-  static const fallbackVersion = '1.0.5';
-  static const fallbackBuildNumber = 6;
+  static const fallbackVersion = '1.0.6';
+  static const fallbackBuildNumber = 7;
   static const expectedReleaseSigningSha256 =
       'ADD6042919A3E7EDD7EB33938ED7D7B25FA3B847A2518183114F840DBE247C80';
 

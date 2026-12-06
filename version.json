@@ -1,8 +1,8 @@
 ﻿{
-    "version":  "1.0.5",
-    "buildNumber":  6,
+    "version":  "1.0.6",
+    "buildNumber":  7,
     "releaseDate":  "2026-12-06",
-    "releaseNotes":  "Release-keystore signed builds, dedicated tempshot-apk-updater repo, and SHA-256 verification.",
+    "releaseNotes":  "Added Rules section auto-check and Update / Check Update button.",
     "isMandatory":  false,
     "minSupportedVersion":  "1.0.0",
     "htmlUrl":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/tree/main",
@@ -13,8 +13,8 @@
                          "x86_64":  "https://github.com/Abhijith-web-dev/tempshot-apk-updater/raw/main/tempshot-x86_64-release.apk"
                      },
     "fileSizes":  {
-                      "arm64-v8a":  85032340,
-                      "armeabi-v7a":  70363366,
-                      "x86_64":  93091879
+                      "arm64-v8a":  85032388,
+                      "armeabi-v7a":  70412578,
+                      "x86_64":  93091925
                   }
 }
