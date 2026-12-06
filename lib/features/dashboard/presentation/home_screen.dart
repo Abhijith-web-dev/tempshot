@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
 import '../../../core/widgets/screenshot_thumbnail.dart';
+import '../../../core/widgets/terms_consent_dialog.dart';
 import '../../settings/presentation/widgets/update_banner_card.dart';
 import '../../swipe_cleaner/presentation/duplicate_cleaner_screen.dart';
 import '../../swipe_cleaner/presentation/swipe_digest_screen.dart';
@@ -122,9 +123,10 @@ class HomeScreen extends ConsumerWidget {
                             onTap: scanState.isLoading
                                 ? null
                                 : () async {
-                                    final summary = await ref
-                                        .read(scanControllerProvider.notifier)
-                                        .scanNow();
+                                    final summary = await ensureTermsAndScan(
+                                      context,
+                                      ref,
+                                    );
                                     if (!context.mounted || summary == null) {
                                       return;
                                     }
@@ -263,9 +265,7 @@ class HomeScreen extends ConsumerWidget {
                             'Grant access so tempshot can auto-fetch & classify screenshots.',
                           ),
                           trailing: FilledButton(
-                            onPressed: () => ref
-                                .read(scanControllerProvider.notifier)
-                                .scanNow(),
+                            onPressed: () => ensureTermsAndScan(context, ref),
                             child: const Text('Grant'),
                           ),
                         ),

@@ -6,6 +6,7 @@ import 'core/services/background_worker_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/motion_kit.dart';
+import 'core/widgets/terms_consent_dialog.dart';
 import 'features/categories/presentation/category_split_screen.dart';
 import 'features/dashboard/presentation/home_screen.dart';
 import 'features/dashboard/providers/screenshot_list_provider.dart';
@@ -63,8 +64,22 @@ class _MainShellState extends ConsumerState<_MainShell>
         ref.read(appUpdateProvider.notifier).runAutoCheckIfEnabled(force: true);
       }
     };
-    Future.microtask(() {
-      ref.read(scanControllerProvider.notifier).runInitialScanIfNeeded();
+    Future.microtask(() async {
+      final scanCtrl = ref.read(scanControllerProvider.notifier);
+      final accepted = await scanCtrl.hasAcceptedTerms();
+      if (accepted) {
+        scanCtrl.runInitialScanIfNeeded();
+      } else if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          final ok = await showTermsConsentDialog(context, ref);
+          if (ok && mounted) {
+            await ref
+                .read(scanControllerProvider.notifier)
+                .runInitialScanIfNeeded();
+          }
+        });
+      }
       final updateCtrl = ref.read(appUpdateProvider.notifier);
       updateCtrl.runAutoCheckIfEnabled();
       final isTestBinding = WidgetsBinding.instance.runtimeType

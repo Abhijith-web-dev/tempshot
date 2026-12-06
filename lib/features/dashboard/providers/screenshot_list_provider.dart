@@ -141,6 +141,36 @@ class ThemeModeController extends StateNotifier<ThemeMode> {
   }
 }
 
+const String kTermsAcceptedKey = 'terms_accepted_v1';
+
+final termsAcceptedProvider =
+    StateNotifierProvider<TermsConsentController, AsyncValue<bool>>((ref) {
+  return TermsConsentController(ref.watch(appDatabaseProvider));
+});
+
+class TermsConsentController extends StateNotifier<AsyncValue<bool>> {
+  TermsConsentController(this._db) : super(const AsyncLoading()) {
+    refresh();
+  }
+
+  final AppDatabase _db;
+
+  Future<bool> refresh() async {
+    final accepted = (await _db.getPreference(kTermsAcceptedKey)) == 'true';
+    if (mounted) state = AsyncData(accepted);
+    return accepted;
+  }
+
+  Future<void> accept() async {
+    await _db.setPreference(kTermsAcceptedKey, 'true');
+    await _db.setPreference(
+      'terms_accepted_at',
+      DateTime.now().toIso8601String(),
+    );
+    if (mounted) state = const AsyncData(true);
+  }
+}
+
 final lastScanAtProvider = FutureProvider<DateTime?>((ref) async {
   ref.watch(scanControllerProvider);
   final raw = await ref.watch(appDatabaseProvider).getPreference('last_scan_at');
@@ -166,9 +196,14 @@ class ScanController extends StateNotifier<AsyncValue<ScanProgress?>> {
 
   bool get isScanning => _isScanning;
 
+  Future<bool> hasAcceptedTerms() async {
+    return (await _db.getPreference(kTermsAcceptedKey)) == 'true';
+  }
+
   /// Automatically runs a scan ONLY on the very first app launch (before any
-  /// permission-granted scan has completed). Subsequent opens require manual tap.
+  /// permission-granted scan has completed) and ONLY after Terms are accepted.
   Future<ScanProgress?> runInitialScanIfNeeded() async {
+    if (!await hasAcceptedTerms()) return null;
     final alreadyDone = await _db.getPreference(_initialScanDoneKey);
     if (alreadyDone == 'true') return null;
     return scanNow();
@@ -176,6 +211,7 @@ class ScanController extends StateNotifier<AsyncValue<ScanProgress?>> {
 
   Future<ScanProgress?> scanNow({bool fullRescan = false}) async {
     if (_isScanning) return state.valueOrNull;
+    if (!await hasAcceptedTerms()) return null;
     _isScanning = true;
     state = const AsyncLoading();
     try {

@@ -16,6 +16,7 @@ import 'package:tempshot/features/dashboard/presentation/home_screen.dart';
 import 'package:tempshot/features/dashboard/presentation/widgets/scan_progress_card.dart';
 import 'package:tempshot/features/dashboard/providers/screenshot_list_provider.dart';
 import 'package:tempshot/features/search/presentation/ocr_search_screen.dart';
+import 'package:tempshot/features/settings/presentation/app_update_screen.dart';
 import 'package:tempshot/features/settings/providers/app_update_provider.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/duplicate_cleaner_screen.dart';
 import 'package:tempshot/features/swipe_cleaner/presentation/swipe_digest_screen.dart';
@@ -186,7 +187,9 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
     await db.setPreference('notify_up_to_date', 'false');
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     await tester.pumpWidget(
       ProviderScope(
@@ -363,7 +366,9 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
     await db.setPreference('notify_up_to_date', 'false');
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     await tester.pumpWidget(
       ProviderScope(
@@ -418,6 +423,7 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     // First launch triggers auto-scan once.
     await tester.pumpWidget(
@@ -502,7 +508,9 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
     await db.setPreference('notify_up_to_date', 'false');
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     final now = DateTime.now();
     await db.upsertScreenshot(
@@ -515,6 +523,7 @@ void main() {
         expiresAt: Value(now.subtract(const Duration(hours: 1))),
       ),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     await tester.pumpWidget(
       ProviderScope(
@@ -644,6 +653,7 @@ void main() {
       database: db,
       classifier: OcrClassifierService(),
     );
+    await db.setPreference(kTermsAcceptedKey, 'true');
 
     // 1. Up to date -> NO popup modal on open.
     await tester.pumpWidget(
@@ -778,6 +788,80 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'TempshotApp blocks scanning when Terms are skipped and re-prompts on Scan tap',
+      (tester) async {
+    final gallery = _NoopGalleryService(
+      database: db,
+      classifier: OcrClassifierService(),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          galleryServiceProvider.overrideWithValue(gallery),
+          appUpdateServiceProvider.overrideWithValue(_NoopUpdateService()),
+        ],
+        child: const TempshotApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Launch-time legal terms dialog must appear; skipping must prevent scanning.
+    expect(find.text('Terms & Deletion Consent'), findsOneWidget);
+    await tester.tap(find.text('Skip for Now'));
+    await tester.pumpAndSettle();
+    expect(gallery.scanCalls, 0);
+
+    // Tapping Scan while unaccepted must block scan and re-prompt Terms.
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Terms & Deletion Consent'), findsOneWidget);
+    expect(gallery.scanCalls, 0);
+
+    // Checking the consent box and agreeing enables scanning immediately.
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('I Agree & Continue'));
+    await tester.pumpAndSettle();
+    expect(gallery.scanCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'AppUpdateScreen displays self-updater status, release notes, and GitHub folder',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          appUpdateServiceProvider.overrideWithValue(
+            _NoopUpdateService(updateAvailable: true),
+          ),
+        ],
+        child: const MaterialApp(home: AppUpdateScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Self-Updater'), findsOneWidget);
+    expect(find.text('tempshot Self-Updater'), findsOneWidget);
+    expect(
+      find.text('https://github.com/Abhijith-web-dev/tempshot/tree/main/release'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Check for Updates'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Latest Release • v1.0.2+3'), findsOneWidget);
+    expect(find.text('Download & Install'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

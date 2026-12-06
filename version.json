@@ -1,8 +1,8 @@
 ﻿{
-    "version":  "1.0.2",
-    "buildNumber":  3,
+    "version":  "1.0.3",
+    "buildNumber":  4,
     "releaseDate":  "2026-12-06",
-    "releaseNotes":  "TSAI v3 1M-sample keyword + image-structure model with 39-category predict validation.",
+    "releaseNotes":  "Added legal Terms \u0026 Deletion Consent scan gate and dedicated Self-Updater page.",
     "isMandatory":  false,
     "minSupportedVersion":  "1.0.0",
     "htmlUrl":  "https://github.com/Abhijith-web-dev/tempshot/tree/main/release",
@@ -12,8 +12,8 @@
                          "x86_64":  "https://github.com/Abhijith-web-dev/tempshot/raw/main/release/tempshot-x86_64-release.apk"
                      },
     "fileSizes":  {
-                      "arm64-v8a":  84918362,
-                      "armeabi-v7a":  70265782,
-                      "x86_64":  92977910
+                      "arm64-v8a":  84984102,
+                      "armeabi-v7a":  70315142,
+                      "x86_64":  93043658
                   }
 }

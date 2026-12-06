@@ -9,7 +9,9 @@ import '../../../core/services/notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/bento_ui.dart';
 import '../../../core/widgets/motion_kit.dart';
+import '../../../core/widgets/terms_consent_dialog.dart';
 import '../../dashboard/providers/screenshot_list_provider.dart';
+import 'app_update_screen.dart';
 import 'widgets/update_banner_card.dart';
 
 class TtlRulesScreen extends ConsumerStatefulWidget {
@@ -215,10 +217,52 @@ class _TtlRulesScreenState extends ConsumerState<TtlRulesScreen> {
                     ),
                     trailing: const Icon(LucideIcons.chevronRight),
                     onTap: () async {
-                      ref
-                          .read(scanControllerProvider.notifier)
-                          .scanNow(fullRescan: true);
-                      ref.read(activeTabIndexProvider.notifier).state = 0;
+                      final res = await ensureTermsAndScan(
+                        context,
+                        ref,
+                        fullRescan: true,
+                      );
+                      if (res != null && context.mounted) {
+                        ref.read(activeTabIndexProvider.notifier).state = 0;
+                      }
+                    },
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(LucideIcons.downloadCloud),
+                    title: const Text('App Updater & Release Notes'),
+                    subtitle: const Text(
+                      'View self-update status, progress, and GitHub release folder',
+                    ),
+                    trailing: const Icon(LucideIcons.chevronRight),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AppUpdateScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const Divider(height: 1),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final accepted =
+                          ref.watch(termsAcceptedProvider).valueOrNull ?? false;
+                      return ListTile(
+                        leading: const Icon(LucideIcons.shieldCheck),
+                        title: const Text('Terms & Deletion Consent'),
+                        subtitle: Text(
+                          accepted
+                              ? 'Accepted • Deletions require your permission'
+                              : 'Action required before scanning screenshots',
+                        ),
+                        trailing: const Icon(LucideIcons.chevronRight),
+                        onTap: () => showTermsConsentDialog(
+                          context,
+                          ref,
+                          readOnly: accepted,
+                        ),
+                      );
                     },
                   ),
                 ],
